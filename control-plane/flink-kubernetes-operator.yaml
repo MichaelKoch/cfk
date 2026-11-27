@@ -1,0 +1,13 @@
+# Values for Confluent's chart confluentinc/flink-kubernetes-operator (version pinned in local/minikube.sh),
+# release cp-flink-kubernetes-operator in namespace confluent-control-plane.
+# Watches only the shared SQL namespace; creates the "flink" service account there. Webhook needs cert-manager.
+watchNamespaces:
+  - confluent-sql-shared
+operatorPod:
+  tolerations:
+    - key: hugoboss.com/confluent-enabled # taint of the nodes for Confluent (set by the Kubernetes admins)
+      operator: Equal
+      value: "true" # no effect: tolerates every effect of this taint
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { cpu: 1, memory: 1Gi }

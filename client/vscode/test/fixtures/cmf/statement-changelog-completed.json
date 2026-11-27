@@ -1,0 +1,89 @@
+{
+  "apiVersion": "cmf.confluent.io/v1",
+  "kind": "Statement",
+  "metadata": {
+    "name": "rec-stream",
+    "annotations": {},
+    "creationTimestamp": "2026-11-27T08:00:50.314Z",
+    "deletionRequestedTimestamp": null,
+    "labels": {},
+    "uid": "00000000-0000-4000-8000-000000000000",
+    "updateTimestamp": "2026-11-27T08:00:50.314Z"
+  },
+  "spec": {
+    "statement": "SELECT id % 2 AS k, COUNT(*) AS c FROM (SELECT id FROM rec_src) GROUP BY id % 2",
+    "computePoolName": "shared",
+    "flinkConfiguration": {
+      "execution.runtime-mode": "STREAMING"
+    },
+    "parallelism": 1,
+    "properties": {
+      "sql.current-catalog": "_env_confluent-sql-shared",
+      "sql.current-database": "default"
+    },
+    "savepointSchedule": null,
+    "startFromSavepoint": null,
+    "stopped": false,
+    "upgradeMode": null
+  },
+  "result": null,
+  "status": {
+    "phase": "COMPLETED",
+    "detail": "Statement execution completed.",
+    "latestOffsets": null,
+    "latestOffsetsTimestamp": null,
+    "resourceSummary": null,
+    "savepointSchedule": null,
+    "traits": {
+      "connectorJarUris": [],
+      "isAppendOnly": false,
+      "isBounded": true,
+      "jobId": null,
+      "parkedByRecovery": null,
+      "runtimeMode": "STREAMING",
+      "schema": {
+        "columns": [
+          {
+            "name": "k",
+            "type": {
+              "type": "INTEGER",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": null,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          },
+          {
+            "name": "c",
+            "type": {
+              "type": "BIGINT",
+              "nullable": false,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": null,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          }
+        ]
+      },
+      "sqlKind": "SELECT",
+      "udfJarUris": [],
+      "upgradeMode": "stateless",
+      "upsertColumns": [
+        0
+      ]
+    },
+    "warning": null
+  }
+}

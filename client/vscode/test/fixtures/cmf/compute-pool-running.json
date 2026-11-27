@@ -1,0 +1,42 @@
+{
+  "apiVersion": "cmf.confluent.io/v1",
+  "kind": "ComputePool",
+  "metadata": {
+    "name": "shared",
+    "annotations": {},
+    "creationTimestamp": "2026-11-23T11:55:38.168Z",
+    "deletionRequestedTimestamp": null,
+    "labels": {},
+    "uid": "00000000-0000-4000-8000-000000000000",
+    "updateTimestamp": null
+  },
+  "spec": {
+    "type": "SHARED",
+    "clusterSpec": {
+      "flinkVersion": "v2_3",
+      "image": "confluentinc/cp-flink-sql:2.3-cmf2.5-cp2",
+      "flinkConfiguration": {
+        "taskmanager.numberOfTaskSlots": "4"
+      },
+      "jobManager": {
+        "resource": {
+          "cpu": 0.5,
+          "memory": "1024m"
+        }
+      },
+      "taskManager": {
+        "resource": {
+          "cpu": 1,
+          "memory": "2048m"
+        }
+      }
+    },
+    "state": "RUNNING"
+  },
+  "status": {
+    "phase": "RUNNING",
+    "message": null,
+    "warning": null,
+    "lifecycleState": "STABLE"
+  }
+}

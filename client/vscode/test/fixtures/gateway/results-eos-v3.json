@@ -1,0 +1,7 @@
+{
+  "resultType": "EOS",
+  "isQueryResult": true,
+  "jobID": "fbd1a6e8b3c0d6a1f2e3d4c5b6a79801",
+  "resultKind": "SUCCESS_WITH_CONTENT",
+  "results": { "columns": [ { "name": "k", "logicalType": { "type": "INTEGER", "nullable": true }, "comment": null } ], "rowFormat": "JSON", "data": [] }
+}

@@ -1,0 +1,20 @@
+{
+  "jobs": [
+    {
+      "jid": "fbd1a6e8b3c0d6a1f2e3d4c5b6a79801",
+      "name": "insert-into_default_catalog.default_database.sink",
+      "state": "RUNNING",
+      "start-time": 1795430400000,
+      "end-time": -1,
+      "duration": 60000
+    },
+    {
+      "jid": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "name": "collect",
+      "state": "FINISHED",
+      "start-time": 1795430000000,
+      "end-time": 1795430100000,
+      "duration": 100000
+    }
+  ]
+}

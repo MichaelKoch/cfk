@@ -1,0 +1,71 @@
+{
+  "apiVersion": "cmf.confluent.io/v1",
+  "kind": "Statement",
+  "metadata": {
+    "name": "rec-sel",
+    "annotations": {},
+    "creationTimestamp": "2026-11-27T08:26:29.021Z",
+    "deletionRequestedTimestamp": null,
+    "labels": {},
+    "uid": "00000000-0000-4000-8000-000000000000",
+    "updateTimestamp": "2026-11-27T08:26:29.021Z"
+  },
+  "spec": {
+    "statement": "SELECT id FROM rec_gen",
+    "computePoolName": "shared",
+    "flinkConfiguration": {
+      "execution.runtime-mode": "STREAMING"
+    },
+    "parallelism": 1,
+    "properties": {
+      "sql.current-catalog": "_env_confluent-sql-shared",
+      "sql.current-database": "default"
+    },
+    "savepointSchedule": null,
+    "startFromSavepoint": null,
+    "stopped": false,
+    "upgradeMode": null
+  },
+  "result": null,
+  "status": {
+    "phase": "RUNNING",
+    "detail": "Statement execution in progress.",
+    "latestOffsets": null,
+    "latestOffsetsTimestamp": null,
+    "resourceSummary": null,
+    "savepointSchedule": null,
+    "traits": {
+      "connectorJarUris": [],
+      "isAppendOnly": true,
+      "isBounded": false,
+      "jobId": null,
+      "parkedByRecovery": null,
+      "runtimeMode": "STREAMING",
+      "schema": {
+        "columns": [
+          {
+            "name": "id",
+            "type": {
+              "type": "BIGINT",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": null,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          }
+        ]
+      },
+      "sqlKind": "SELECT",
+      "udfJarUris": [],
+      "upgradeMode": "stateless",
+      "upsertColumns": null
+    },
+    "warning": null
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "apiVersion": "cmf.confluent.io/v1",
+  "kind": "Statement",
+  "metadata": {
+    "name": "rec-explain",
+    "annotations": {},
+    "creationTimestamp": "2026-11-27T08:00:28.001Z",
+    "deletionRequestedTimestamp": null,
+    "labels": {},
+    "uid": "00000000-0000-4000-8000-000000000000",
+    "updateTimestamp": "2026-11-27T08:00:28.001Z"
+  },
+  "spec": {
+    "statement": "EXPLAIN SELECT id FROM rec_src",
+    "computePoolName": "shared",
+    "flinkConfiguration": {
+      "execution.runtime-mode": "STREAMING"
+    },
+    "parallelism": 1,
+    "properties": {
+      "sql.current-catalog": "_env_confluent-sql-shared",
+      "sql.current-database": "default"
+    },
+    "savepointSchedule": null,
+    "startFromSavepoint": null,
+    "stopped": false,
+    "upgradeMode": null
+  },
+  "result": null,
+  "status": {
+    "phase": "FAILED",
+    "detail": "Statement type not supported yet.",
+    "latestOffsets": null,
+    "latestOffsetsTimestamp": null,
+    "resourceSummary": null,
+    "savepointSchedule": null,
+    "traits": null,
+    "warning": null
+  }
+}

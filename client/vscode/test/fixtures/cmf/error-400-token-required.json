@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "Token must not be null or empty for subsequent requests."
+    }
+  ]
+}

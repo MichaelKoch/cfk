@@ -1,0 +1,524 @@
+{
+  "name": "flink-sql",
+  "displayName": "Flink SQL",
+  "description": "Flink SQL for Confluent Manager for Apache Flink (CMF REST SQL) and the Apache Flink SQL Gateway",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Data Science",
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "flinksql",
+        "aliases": [
+          "Flink SQL",
+          "flinksql"
+        ],
+        "extensions": [
+          ".fsql",
+          ".flinksql"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "flinksql",
+        "scopeName": "source.flinksql",
+        "path": "./syntaxes/flinksql.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "flinkSql.addConnection",
+        "title": "Add Connection",
+        "category": "Flink SQL",
+        "icon": "$(add)"
+      },
+      {
+        "command": "flinkSql.selectConnection",
+        "title": "Select Active Connection",
+        "category": "Flink SQL",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "flinkSql.editConnection",
+        "title": "Edit Connection",
+        "category": "Flink SQL",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "flinkSql.testConnection",
+        "title": "Test Connection",
+        "category": "Flink SQL",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "flinkSql.removeConnection",
+        "title": "Remove Connection",
+        "category": "Flink SQL",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "flinkSql.executeStatement",
+        "title": "Execute Statement",
+        "category": "Flink SQL",
+        "icon": "$(play)"
+      },
+      {
+        "command": "flinkSql.executeSelection",
+        "title": "Execute Selection",
+        "category": "Flink SQL",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "flinkSql.cancelOperation",
+        "title": "Cancel Operation",
+        "category": "Flink SQL",
+        "icon": "$(debug-stop)",
+        "enablement": "flinkSql.cap.cancelOperation"
+      },
+      {
+        "command": "flinkSql.explainStatement",
+        "title": "Explain Statement",
+        "category": "Flink SQL",
+        "icon": "$(type-hierarchy)",
+        "enablement": "flinkSql.cap.explain"
+      },
+      {
+        "command": "flinkSql.refreshCatalog",
+        "title": "Refresh Catalog",
+        "category": "Flink SQL",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "flinkSql.refreshJobs",
+        "title": "Refresh Running Jobs",
+        "category": "Flink SQL",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "flinkSql.openResults",
+        "title": "Open Query Results",
+        "category": "Flink SQL",
+        "icon": "$(table)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "flinkSql.executeStatement",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && (editorLangId == flinksql || editorLangId == sql)"
+      },
+      {
+        "command": "flinkSql.cancelOperation",
+        "key": "ctrl+alt+c",
+        "mac": "cmd+alt+c",
+        "when": "flinkSql.running"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "flinkSql",
+          "title": "Flink SQL",
+          "icon": "media/flink.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "flinkSqlPanel",
+          "title": "Flink SQL",
+          "icon": "media/flink.svg"
+        }
+      ]
+    },
+    "views": {
+      "flinkSql": [
+        {
+          "id": "flinkSql.connections",
+          "name": "Verbindungen"
+        },
+        {
+          "id": "flinkSql.catalog",
+          "name": "Katalog"
+        },
+        {
+          "id": "flinkSql.jobs",
+          "name": "Laufende Jobs"
+        }
+      ],
+      "flinkSqlPanel": [
+        {
+          "type": "webview",
+          "id": "flinkSql.results",
+          "name": "Ergebnisse"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "flinkSql.connections",
+        "contents": "Noch keine Verbindung.\n[Neue Verbindung](command:flinkSql.addConnection)\nUnterstützt: CMF 2.5 REST SQL und Apache Flink SQL Gateway."
+      },
+      {
+        "view": "flinkSql.catalog",
+        "contents": "Keine aktive Verbindung.\n[Verbindung auswählen](command:flinkSql.selectConnection)",
+        "when": "!flinkSql.hasActiveConnection"
+      },
+      {
+        "view": "flinkSql.jobs",
+        "contents": "Keine aktive Verbindung.",
+        "when": "!flinkSql.hasActiveConnection"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "flinkSql.addConnection",
+          "when": "view == flinkSql.connections",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flinkSql.testConnection",
+          "when": "view == flinkSql.connections && flinkSql.hasActiveConnection",
+          "group": "navigation@2"
+        },
+        {
+          "command": "flinkSql.refreshCatalog",
+          "when": "view == flinkSql.catalog && flinkSql.cap.catalogs",
+          "group": "navigation"
+        },
+        {
+          "command": "flinkSql.refreshJobs",
+          "when": "view == flinkSql.jobs && flinkSql.cap.jobManagement",
+          "group": "navigation"
+        },
+        {
+          "command": "flinkSql.cancelOperation",
+          "when": "view == flinkSql.results && flinkSql.running && flinkSql.cap.cancelOperation",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flinkSql.openResults",
+          "when": "view == flinkSql.results",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "flinkSql.editConnection",
+          "when": "view == flinkSql.connections && viewItem =~ /^flinkSqlConnection/",
+          "group": "inline@0"
+        },
+        {
+          "command": "flinkSql.selectConnection",
+          "when": "view == flinkSql.connections && viewItem == flinkSqlConnection",
+          "group": "inline"
+        },
+        {
+          "command": "flinkSql.testConnection",
+          "when": "view == flinkSql.connections && viewItem =~ /^flinkSqlConnection/",
+          "group": "inline"
+        },
+        {
+          "command": "flinkSql.testConnection",
+          "when": "view == flinkSql.connections && viewItem =~ /^flinkSqlConnection/",
+          "group": "1_conn@1"
+        },
+        {
+          "command": "flinkSql.removeConnection",
+          "when": "view == flinkSql.connections && viewItem =~ /^flinkSqlConnection/",
+          "group": "9_remove@1"
+        },
+        {
+          "command": "flinkSql.editConnection",
+          "when": "view == flinkSql.connections && viewItem =~ /^flinkSqlConnection/",
+          "group": "1_conn@0"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "flinkSql.executeStatement",
+          "when": "editorLangId == flinksql || editorLangId == sql",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flinkSql.cancelOperation",
+          "when": "(editorLangId == flinksql || editorLangId == sql) && flinkSql.running && flinkSql.cap.cancelOperation",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "flinkSql.executeStatement",
+          "when": "editorLangId == flinksql || editorLangId == sql",
+          "group": "flinkSql@1"
+        },
+        {
+          "command": "flinkSql.executeSelection",
+          "when": "(editorLangId == flinksql || editorLangId == sql) && editorHasSelection",
+          "group": "flinkSql@2"
+        },
+        {
+          "command": "flinkSql.explainStatement",
+          "when": "(editorLangId == flinksql || editorLangId == sql) && flinkSql.cap.explain",
+          "group": "flinkSql@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "flinkSql.removeConnection",
+          "when": "true"
+        },
+        {
+          "command": "flinkSql.refreshJobs",
+          "when": "flinkSql.cap.jobManagement"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Flink SQL",
+      "properties": {
+        "flinkSql.connections": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "markdownDescription": "Verbindungen (ohne Secrets). Am einfachsten mit **Flink SQL: Add Connection** bzw. **Edit Connection** im Verbindungs-Editor pflegen; Passwörter, Tokens und geheime Header liegen ausschließlich im sicheren Speicher.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "backendType",
+              "baseUrl"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Eindeutiger Name"
+              },
+              "backendType": {
+                "type": "string",
+                "enum": [
+                  "cmf-rest-sql",
+                  "flink-sql-gateway"
+                ]
+              },
+              "baseUrl": {
+                "type": "string",
+                "description": "CMF: URL, unter der /cmf/api/v1 liegt. SQL Gateway: Endpoint-URL (z. B. http://host:8083)."
+              },
+              "restApiUrl": {
+                "type": "string",
+                "description": "Optional: Flink REST API (JobManager) für „Laufende Jobs“ (SQL Gateway)."
+              },
+              "authenticationType": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "basic",
+                  "bearerToken",
+                  "customHeaders"
+                ],
+                "default": "none"
+              },
+              "username": {
+                "type": "string",
+                "description": "Benutzername für basic (das Passwort liegt im sicheren Speicher)."
+              },
+              "customHeaders": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Geheime Werte liegen nur im sicheren Speicher."
+                    },
+                    "value": {
+                      "type": "string",
+                      "description": "Nur für nicht geheime Header."
+                    }
+                  }
+                }
+              },
+              "requestTimeout": {
+                "type": "number",
+                "default": 30000,
+                "minimum": 1000,
+                "maximum": 600000
+              },
+              "tls": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "rejectUnauthorized": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "caFile": {
+                    "type": "string"
+                  },
+                  "clientCertFile": {
+                    "type": "string"
+                  },
+                  "clientKeyFile": {
+                    "type": "string"
+                  }
+                }
+              },
+              "cmf": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "environment",
+                  "computePool"
+                ],
+                "properties": {
+                  "environment": {
+                    "type": "string"
+                  },
+                  "computePool": {
+                    "type": "string"
+                  },
+                  "catalog": {
+                    "type": "string"
+                  },
+                  "database": {
+                    "type": "string"
+                  },
+                  "statementNamePrefix": {
+                    "type": "string",
+                    "default": "vscode"
+                  },
+                  "flinkConfiguration": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "deleteStatementsOnClose": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              },
+              "gateway": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "apiVersion": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "v1",
+                      "v2",
+                      "v3",
+                      "v4"
+                    ],
+                    "default": "auto"
+                  },
+                  "sessionName": {
+                    "type": "string"
+                  },
+                  "sessionProperties": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "heartbeatIntervalMs": {
+                    "type": "number",
+                    "default": 60000,
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "flinkSql.results.maxRows": {
+          "type": "number",
+          "default": 1000,
+          "enum": [
+            100,
+            500,
+            1000,
+            5000,
+            10000
+          ],
+          "description": "Maximale Anzahl Zeilen im Speicher pro Ergebnis (Streaming: die neuesten Zeilen)."
+        },
+        "flinkSql.results.pageSize": {
+          "type": "number",
+          "default": 100,
+          "enum": [
+            50,
+            100,
+            250,
+            500
+          ],
+          "description": "Zeilen pro Seite in der Ergebnisansicht."
+        },
+        "flinkSql.execution.statusTimeoutMs": {
+          "type": "number",
+          "default": 300000,
+          "minimum": 5000,
+          "description": "Wie lange auf erste Ergebnisse bzw. den Abschluss eines Statements gewartet wird."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src test media",
+    "pretest": "tsc -p tsconfig.test.json",
+    "test": "node --test --test-reporter=spec \"out-test/test/**/*.test.js\"",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.100.0",
+    "eslint": "^9.39.5",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.74.0"
+  },
+  "activationEvents": [
+    "onLanguage:flinksql",
+    "onLanguage:sql"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Verbindungen kommen nur aus den Benutzereinstellungen."
+    }
+  }
+}

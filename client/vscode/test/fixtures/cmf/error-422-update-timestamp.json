@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "Statement 'rec-unb' not updated in environment 'confluent-sql-shared'. Statement update timestamp cannot be set."
+    }
+  ]
+}

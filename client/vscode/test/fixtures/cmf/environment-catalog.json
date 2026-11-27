@@ -1,0 +1,10 @@
+{
+  "name": "_env_confluent-sql-shared",
+  "databases": [
+    {
+      "name": "default",
+      "creationTimestamp": "2026-11-23T11:57:11.445Z"
+    }
+  ],
+  "models": []
+}

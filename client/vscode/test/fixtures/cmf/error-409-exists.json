@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "Statement 'rec-select' already exists in environment 'confluent-sql-shared'."
+    }
+  ]
+}

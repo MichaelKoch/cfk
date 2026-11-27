@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "Failed to get the statement result for statement 'rec-unb' in environment 'confluent-sql-shared'. Invalid or tampered token 'garbage'."
+    }
+  ]
+}

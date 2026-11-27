@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "spec.computePoolName: must not be null"
+    }
+  ]
+}

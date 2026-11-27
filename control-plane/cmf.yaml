@@ -1,0 +1,32 @@
+# Values for Confluent's chart confluentinc/confluent-manager-for-apache-flink (version pinned in local/minikube.sh),
+# release cmf in namespace confluent-control-plane. REST API and web UI: cmf-service:80 (NodePort 30080: cmf-nodeport.yaml).
+# Trial license, SQLite on a PVC, no auth.
+watchNamespaces:
+  - confluent-sql-shared # one Role per namespace instead of a ClusterRole
+tolerations:
+  - key: hugoboss.com/confluent-enabled # taint of the nodes for Confluent (set by the Kubernetes admins)
+    operator: Equal
+    value: "true" # no effect: tolerates every effect of this taint
+resources:
+  requests: { cpu: 100m, memory: 768Mi }
+  limits: { cpu: 1, memory: 1Gi }
+persistence:
+  dataVolumeCapacity: 1Gi
+cmf:
+  telemetry:
+    enabled: false # no daily usage reporting to Confluent (on by default since CMF 2.5)
+  sql:
+    # Catalog _env_<environment> (database "default") per environment: tables with built-in connectors
+    # (datagen, ...), views, UDFs, models; statements need a catalog and there is no Kafka.
+    environmentCatalog:
+      enabled: true
+  # SQL compiler containers in the CMF pod, one per Flink line. Only Flink 2.3 is used, so only its
+  # compiler is kept (the default list also has 1.19, 2Gi each).
+  statementService:
+    sharedCompilers:
+      - version: "2.3"
+        port: 8096
+        jvmArgs: "-Xmx768m"
+        resources:
+          requests: { cpu: 100m, memory: 1Gi }
+          limits: { cpu: 1, memory: 1Gi }

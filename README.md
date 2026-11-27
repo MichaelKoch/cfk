@@ -4,55 +4,52 @@ Set up and operate Confluent Platform on Kubernetes using Confluent for Kubernet
 
 ## Goal
 
-This repository contains everything needed to deploy the Confluent for Kubernetes operator and run Confluent Platform on a Kubernetes cluster, following the official guide:
-[Deploy Confluent for Kubernetes](https://docs.confluent.io/operator/current/co-deploy-operator.html).
+This repository sets up a shared Flink SQL gateway with Confluent Platform for Apache Flink on Kubernetes (minikube): the CP Flink Kubernetes Operator and Confluent Manager for Apache Flink (CMF), with SQL statements submitted through the CMF REST API.
 
 It covers:
 
-- **Setup:** deploying the CFK operator and the Confluent Platform components on Kubernetes.
-- **Operations:** running, configuring, and maintaining Confluent Platform on Kubernetes.
+- **Setup:** deploying the CP Flink Kubernetes Operator and CMF, and a shared Flink SQL gateway (CMF Environment + SHARED compute pool).
+- **Operations:** running and testing Flink SQL through the CMF REST API.
 
 ## Getting started
 
 ### Prerequisites
 
 - Docker Engine, `minikube`, `kubectl`, Helm 3, `jq` and `curl`
-- A Docker host with at least 6 CPUs, 10 GiB RAM and 20 GB free disk, plus internet access (Docker Hub, `packages.confluent.io`, GitHub)
+- A Docker host with at least 6 CPUs, 16 GiB RAM and 20 GB free disk, plus internet access (Docker Hub, `packages.confluent.io`, GitHub)
 
-Versions, install links and sizing: [doc/local-cluster.md#prerequisites](doc/local-cluster.md#prerequisites). `local/cp-local-cluster.sh check` verifies them.
+Versions, install links and sizing: [doc/local-cluster.md#prerequisites](doc/local-cluster.md#prerequisites). `local/minikube.sh check` verifies them.
 
 ### Layout
 
-| Namespace | Chart | Content |
-|---|---|---|
-| `confluent-operator` | `charts/confluent-operators` (once) | CFK operator, Flink operator, CMF |
-| `cp-local` | `charts/confluent-platform` (values in `environments/cp-local.yaml`) | KRaft, Kafka (1 broker), Schema Registry, Control Center, Flink environment, SQL Gateway |
+Everything runs in the default minikube cluster (profile and context `minikube`, 6 CPU / 16 GiB):
 
-Both run in an isolated minikube cluster (profile `cfk-local`, context `cfk-local` in `~/.kube/config`), see [doc/local-cluster.md](doc/local-cluster.md). Connect, ksqlDB and REST Proxy are in the chart but off in `cp-local`.
+| Namespace | Defined by | Content |
+|---|---|---|
+| `confluent-control-plane` | [control-plane/](control-plane) values for Confluent's Helm charts | CP Flink Kubernetes Operator, Confluent Manager for Apache Flink (CMF; REST and web UI on NodePort 30080) |
+| `confluent-sql-shared` | [sql-shared/](sql-shared) CMF resources, applied via the CMF REST API | Shared SQL gateway: CMF Environment + SHARED compute pool = one Flink 2.3 session cluster for all SQL statements; Kafka catalog `cloud`.`kafka` on Confluent Cloud |
+
+Confluent Cloud: the API keys for the Kafka cluster and Schema Registry go into `sql-shared/secrets.yaml` (git-ignored; copy `sql-shared/secrets.example.yaml`), the endpoints into `sql-shared/kafka-catalog.yaml` and `kafka-database.yaml`.
 
 ### Installation
 
 ```bash
-local/cp-local-cluster.sh check    # prerequisites
-local/cp-local-cluster.sh all      # cluster + operators + cp-local + e2e tests (first run pulls several GB of images)
-local/cp-local-cluster.sh use      # make cfk-local the current kubectl context
+local/minikube.sh check    # prerequisites
+local/minikube.sh all      # minikube + control plane + shared SQL gateway + e2e test
+local/minikube.sh use      # make minikube the current kubectl context
 ```
 
-`all` is `up` (minikube profile `cfk-local`, `local-path` storage, cert-manager) + `deploy` (adds the Confluent Helm repo if missing, installs the operators and `cp-local`) + `test`; each step can also run alone.
+`all` is `up` (creates or starts minikube, `local-path` storage, cert-manager) + `deploy` + `test`; each step also runs alone. `delete` removes everything but minikube.
 
 ### Usage
 
 ```bash
-kubectl get confluent -n cp-local                              # component status
-kubectl get flinkapplication,flinkdeployment -n cp-local        # Flink jobs
-kubectl port-forward -n cp-local svc/sql-gateway 8083:8083      # Flink SQL Gateway REST
-local/cp-local-cluster.sh ui                                    # Control Center at http://localhost:9021
-local/cp-local-cluster.sh flink                                 # shared Flink SQL in CMF: catalog cp-local, database kafka, pool shared
-local/cp-local-cluster.sh vscode                                # VS Code Confluent extension connection file (Kafka <node-ip>:30000, SR :30081)
-local/cp-local-cluster.sh test                                  # both e2e tests
+local/minikube.sh status   # pods, CMF environments, pools, statements
+# SQL: POST statements to http://<node-ip>:30080/cmf/api/v1/environments/confluent-sql-shared/statements
+#      (pool "shared"; tables in catalog cloud, database kafka = Confluent Cloud), see doc/sql-gateway.md
 ```
 
-Details: [architecture](doc/architecture.md), [local test cluster](doc/local-cluster.md), [operators](doc/confluent-operators-chart.md), [platform instances](doc/confluent-platform-chart.md), [Flink](doc/flink.md), [SQL Gateway](doc/sql-gateway.md), [images and versions](doc/images.md).
+Details: [architecture](doc/architecture.md), [minikube setup](doc/local-cluster.md), [control plane](doc/control-plane.md), [shared SQL gateway](doc/sql-gateway.md), [VS Code extension](doc/vscode-extension.md) ([CMF SQL API](doc/cmf-rest-sql-api.md)), [images and versions](doc/images.md).
 
 ## Development
 

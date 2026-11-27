@@ -1,0 +1,10 @@
+{
+  "resultType": "PAYLOAD",
+  "isQueryResult": true,
+  "resultKind": "SUCCESS_WITH_CONTENT",
+  "results": {
+    "columns": [ { "name": "catalog name", "logicalType": { "type": "VARCHAR", "nullable": false, "length": 2147483647 }, "comment": null } ],
+    "data": [ { "kind": "INSERT", "fields": ["default_catalog"] } ]
+  },
+  "nextResultUri": "/v1/sessions/00000000-0000-4000-8000-0000000000a1/operations/00000000-0000-4000-8000-0000000000b2/result/1"
+}

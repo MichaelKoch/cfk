@@ -1,0 +1,21 @@
+{
+  "resultType": "PAYLOAD",
+  "isQueryResult": true,
+  "jobID": "fbd1a6e8b3c0d6a1f2e3d4c5b6a79801",
+  "resultKind": "SUCCESS_WITH_CONTENT",
+  "results": {
+    "columns": [
+      { "name": "k", "logicalType": { "type": "INTEGER", "nullable": true }, "comment": null },
+      { "name": "c", "logicalType": { "type": "BIGINT", "nullable": false }, "comment": null },
+      { "name": "price", "logicalType": { "type": "DECIMAL", "nullable": true, "precision": 10, "scale": 2 }, "comment": null }
+    ],
+    "rowFormat": "JSON",
+    "data": [
+      { "kind": "INSERT", "fields": [1, 1, 9.99] },
+      { "kind": "UPDATE_BEFORE", "fields": [1, 1, 9.99] },
+      { "kind": "UPDATE_AFTER", "fields": [1, 2, 19.98] },
+      { "kind": "DELETE", "fields": [0, 1, null] }
+    ]
+  },
+  "nextResultUri": "/v3/sessions/00000000-0000-4000-8000-0000000000a1/operations/00000000-0000-4000-8000-0000000000b2/result/1?rowFormat=JSON"
+}

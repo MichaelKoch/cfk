@@ -1,0 +1,205 @@
+{
+  "apiVersion": "cmf.confluent.io/v1",
+  "kind": "Statement",
+  "metadata": {
+    "name": "rec-describe",
+    "annotations": {},
+    "creationTimestamp": "2026-11-27T08:00:27.509Z",
+    "deletionRequestedTimestamp": null,
+    "labels": {},
+    "uid": "00000000-0000-4000-8000-000000000000",
+    "updateTimestamp": "2026-11-27T08:00:27.509Z"
+  },
+  "spec": {
+    "statement": "DESCRIBE rec_src",
+    "computePoolName": "shared",
+    "flinkConfiguration": {
+      "execution.runtime-mode": "STREAMING"
+    },
+    "parallelism": 1,
+    "properties": {
+      "sql.current-catalog": "_env_confluent-sql-shared",
+      "sql.current-database": "default"
+    },
+    "savepointSchedule": null,
+    "startFromSavepoint": null,
+    "stopped": false,
+    "upgradeMode": null
+  },
+  "result": {
+    "apiVersion": "cmf.confluent.io/v1alpha1",
+    "kind": "StatementResult",
+    "metadata": {
+      "annotations": {},
+      "creationTimestamp": "2026-11-27T08:00:27.694330496Z"
+    },
+    "results": {
+      "data": [
+        {
+          "op": 0,
+          "row": [
+            "id",
+            "INT",
+            "true",
+            "null",
+            "null",
+            "null"
+          ]
+        },
+        {
+          "op": 0,
+          "row": [
+            "name",
+            "STRING",
+            "true",
+            "null",
+            "null",
+            "null"
+          ]
+        },
+        {
+          "op": 0,
+          "row": [
+            "price",
+            "DECIMAL(10, 2)",
+            "true",
+            "null",
+            "null",
+            "null"
+          ]
+        },
+        {
+          "op": 0,
+          "row": [
+            "ts",
+            "TIMESTAMP(3)",
+            "true",
+            "null",
+            "null",
+            "null"
+          ]
+        }
+      ]
+    }
+  },
+  "status": {
+    "phase": "COMPLETED",
+    "detail": "Statement execution completed.",
+    "latestOffsets": null,
+    "latestOffsetsTimestamp": null,
+    "resourceSummary": null,
+    "savepointSchedule": null,
+    "traits": {
+      "connectorJarUris": [],
+      "isAppendOnly": true,
+      "isBounded": true,
+      "jobId": null,
+      "parkedByRecovery": null,
+      "schema": {
+        "columns": [
+          {
+            "name": "name",
+            "type": {
+              "type": "VARCHAR",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": 2147483647,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          },
+          {
+            "name": "type",
+            "type": {
+              "type": "VARCHAR",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": 2147483647,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          },
+          {
+            "name": "null",
+            "type": {
+              "type": "BOOLEAN",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": null,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          },
+          {
+            "name": "key",
+            "type": {
+              "type": "VARCHAR",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": 2147483647,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          },
+          {
+            "name": "extras",
+            "type": {
+              "type": "VARCHAR",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": 2147483647,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          },
+          {
+            "name": "watermark",
+            "type": {
+              "type": "VARCHAR",
+              "nullable": true,
+              "elementType": null,
+              "fields": [],
+              "fractionalPrecision": null,
+              "keyType": null,
+              "length": 2147483647,
+              "precision": null,
+              "resolution": null,
+              "scale": null,
+              "valueType": null
+            }
+          }
+        ]
+      },
+      "sqlKind": "DESCRIBE",
+      "udfJarUris": [],
+      "upgradeMode": null,
+      "upsertColumns": null
+    },
+    "warning": null
+  }
+}

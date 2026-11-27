@@ -1,0 +1,59 @@
+{
+  "apiVersion": "cmf.confluent.io/v1",
+  "kind": "StatementResult",
+  "metadata": {
+    "annotations": {
+      "nextPageToken": ""
+    },
+    "creationTimestamp": "2026-11-27T08:01:42.167924177Z"
+  },
+  "results": {
+    "data": [
+      {
+        "op": 0,
+        "row": [
+          "1",
+          "2f5f0f9402b88a543323d17694454dce4bcfc6baa0c2843f983fc32e8e023dff5f51ba84d4eab19199ef072405996576db02",
+          "59297440.17",
+          "2026-11-27 08:01:36.394"
+        ]
+      },
+      {
+        "op": 0,
+        "row": [
+          "2",
+          "e162212df41f4835a6068e0cd070c8b904080a0bd5db21529aa8bb09c1a7e08b9ce2318bb24df9b38fa3c1099ed68db4eced",
+          "225848.64",
+          "2026-11-27 08:01:37.384"
+        ]
+      },
+      {
+        "op": 0,
+        "row": [
+          "3",
+          "f3c5b8513a28eaeae88b1d8262e4c573c38b18501cfe323733c0dec0dcf8aef6adf44e934d47023a875e39aac2786f8a5137",
+          "36544603.58",
+          "2026-11-27 08:01:37.384"
+        ]
+      },
+      {
+        "op": 0,
+        "row": [
+          "4",
+          "84aab631c10479e3a65bdb6679e8a62d807f8f34cc2d1f410eb6bc99e2675508603ef09898bc020023d0604a040afab7c3fb",
+          "24446022.63",
+          "2026-11-27 08:01:37.384"
+        ]
+      },
+      {
+        "op": 0,
+        "row": [
+          "5",
+          "c213e58e8b50c71cb3c0aa915b2b52f5fcfda5efa011017eab0d79bedd2fae83889f88bc8c017c08d87c40959dc528a58b57",
+          "71284614.52",
+          "2026-11-27 08:01:37.385"
+        ]
+      }
+    ]
+  }
+}

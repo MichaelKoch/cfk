@@ -1,0 +1,32 @@
+{
+  "apiVersion": "cmf.confluent.io/v1",
+  "kind": "StatementResult",
+  "metadata": {
+    "annotations": {
+      "nextPageToken": "dG9rZW4tcGFnZS0y"
+    },
+    "creationTimestamp": "2026-11-27T08:02:25.360027264Z"
+  },
+  "results": {
+    "data": [
+      {
+        "op": 0,
+        "row": [
+          "2904222437848669502"
+        ]
+      },
+      {
+        "op": 0,
+        "row": [
+          "-4720813516338385587"
+        ]
+      },
+      {
+        "op": 0,
+        "row": [
+          "-3362383883638343784"
+        ]
+      }
+    ]
+  }
+}

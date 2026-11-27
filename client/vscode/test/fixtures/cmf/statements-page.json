@@ -1,0 +1,209 @@
+{
+  "items": [
+    {
+      "apiVersion": "cmf.confluent.io/v1",
+      "kind": "Statement",
+      "metadata": {
+        "name": "rec-select",
+        "annotations": {},
+        "creationTimestamp": "2026-11-27T08:00:44.652Z",
+        "deletionRequestedTimestamp": null,
+        "labels": {},
+        "uid": "00000000-0000-4000-8000-000000000000",
+        "updateTimestamp": "2026-11-27T08:00:44.652Z"
+      },
+      "spec": {
+        "statement": "SELECT id, name, price, ts FROM rec_src",
+        "computePoolName": "shared",
+        "flinkConfiguration": {
+          "execution.runtime-mode": "STREAMING"
+        },
+        "parallelism": 1,
+        "properties": {
+          "sql.current-catalog": "_env_confluent-sql-shared",
+          "sql.current-database": "default"
+        },
+        "savepointSchedule": null,
+        "startFromSavepoint": null,
+        "stopped": false,
+        "upgradeMode": null
+      },
+      "result": null,
+      "status": {
+        "phase": "COMPLETED",
+        "detail": "Statement execution completed.",
+        "latestOffsets": null,
+        "latestOffsetsTimestamp": null,
+        "resourceSummary": null,
+        "savepointSchedule": null,
+        "traits": {
+          "connectorJarUris": [],
+          "isAppendOnly": true,
+          "isBounded": true,
+          "jobId": null,
+          "parkedByRecovery": null,
+          "runtimeMode": "STREAMING",
+          "schema": {
+            "columns": [
+              {
+                "name": "id",
+                "type": {
+                  "type": "INTEGER",
+                  "nullable": true,
+                  "elementType": null,
+                  "fields": [],
+                  "fractionalPrecision": null,
+                  "keyType": null,
+                  "length": null,
+                  "precision": null,
+                  "resolution": null,
+                  "scale": null,
+                  "valueType": null
+                }
+              },
+              {
+                "name": "name",
+                "type": {
+                  "type": "VARCHAR",
+                  "nullable": true,
+                  "elementType": null,
+                  "fields": [],
+                  "fractionalPrecision": null,
+                  "keyType": null,
+                  "length": 2147483647,
+                  "precision": null,
+                  "resolution": null,
+                  "scale": null,
+                  "valueType": null
+                }
+              },
+              {
+                "name": "price",
+                "type": {
+                  "type": "DECIMAL",
+                  "nullable": true,
+                  "elementType": null,
+                  "fields": [],
+                  "fractionalPrecision": null,
+                  "keyType": null,
+                  "length": null,
+                  "precision": 10,
+                  "resolution": null,
+                  "scale": 2,
+                  "valueType": null
+                }
+              },
+              {
+                "name": "ts",
+                "type": {
+                  "type": "TIMESTAMP_WITHOUT_TIME_ZONE",
+                  "nullable": true,
+                  "elementType": null,
+                  "fields": [],
+                  "fractionalPrecision": null,
+                  "keyType": null,
+                  "length": null,
+                  "precision": 3,
+                  "resolution": null,
+                  "scale": null,
+                  "valueType": null
+                }
+              }
+            ]
+          },
+          "sqlKind": "SELECT",
+          "udfJarUris": [],
+          "upgradeMode": "stateless",
+          "upsertColumns": null
+        },
+        "warning": null
+      }
+    },
+    {
+      "apiVersion": "cmf.confluent.io/v1",
+      "kind": "Statement",
+      "metadata": {
+        "name": "rec-unb2",
+        "annotations": {},
+        "creationTimestamp": "2026-11-27T08:03:35.063Z",
+        "deletionRequestedTimestamp": null,
+        "labels": {},
+        "uid": "00000000-0000-4000-8000-000000000000",
+        "updateTimestamp": "2026-11-27T08:03:53.849Z"
+      },
+      "spec": {
+        "statement": "SELECT id FROM rec_inf",
+        "computePoolName": "shared",
+        "flinkConfiguration": {
+          "execution.runtime-mode": "STREAMING"
+        },
+        "parallelism": 1,
+        "properties": {
+          "sql.current-catalog": "_env_confluent-sql-shared",
+          "sql.current-database": "default"
+        },
+        "savepointSchedule": null,
+        "startFromSavepoint": null,
+        "stopped": true,
+        "upgradeMode": null
+      },
+      "result": null,
+      "status": {
+        "phase": "STOPPED",
+        "detail": "Statement execution stopped.",
+        "latestOffsets": null,
+        "latestOffsetsTimestamp": null,
+        "resourceSummary": null,
+        "savepointSchedule": null,
+        "traits": {
+          "connectorJarUris": [],
+          "isAppendOnly": true,
+          "isBounded": false,
+          "jobId": null,
+          "parkedByRecovery": null,
+          "runtimeMode": "STREAMING",
+          "schema": {
+            "columns": [
+              {
+                "name": "id",
+                "type": {
+                  "type": "BIGINT",
+                  "nullable": true,
+                  "elementType": null,
+                  "fields": [],
+                  "fractionalPrecision": null,
+                  "keyType": null,
+                  "length": null,
+                  "precision": null,
+                  "resolution": null,
+                  "scale": null,
+                  "valueType": null
+                }
+              }
+            ]
+          },
+          "sqlKind": "SELECT",
+          "udfJarUris": [],
+          "upgradeMode": "stateless",
+          "upsertColumns": null
+        },
+        "warning": null
+      }
+    }
+  ],
+  "metadata": {
+    "size": 2
+  },
+  "pageable": {
+    "offset": 0,
+    "pageNumber": 0,
+    "pageSize": 100,
+    "paged": true,
+    "sort": {
+      "empty": false,
+      "sorted": true,
+      "unsorted": false
+    },
+    "unpaged": false
+  }
+}

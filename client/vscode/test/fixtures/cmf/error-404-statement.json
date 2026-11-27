@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "Statement 'nope' not found in environment 'confluent-sql-shared'."
+    }
+  ]
+}

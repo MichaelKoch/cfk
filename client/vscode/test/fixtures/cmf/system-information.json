@@ -1,0 +1,13 @@
+{
+  "metadataSync": {
+    "state": "COMPLETED",
+    "startedAt": "2026-11-27T07:32:11Z",
+    "completedAt": "2026-11-27T07:32:20Z"
+  },
+  "status": {
+    "authorizationMode": "NONE",
+    "cmfClusterId": null,
+    "revision": "0000000000000000000000000000000000000000",
+    "version": "2.5.1"
+  }
+}

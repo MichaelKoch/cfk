@@ -1,0 +1,7 @@
+{
+  "resultType": "PAYLOAD",
+  "isQueryResult": false,
+  "resultKind": "SUCCESS",
+  "results": { "columns": [ { "name": "result", "logicalType": { "type": "VARCHAR", "nullable": true, "length": 2147483647 }, "comment": null } ], "rowFormat": "JSON", "data": [ { "kind": "INSERT", "fields": ["OK"] } ] },
+  "nextResultUri": "/v3/sessions/00000000-0000-4000-8000-0000000000a1/operations/00000000-0000-4000-8000-0000000000b2/result/1?rowFormat=JSON"
+}

@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "apiVersion": "cmf.confluent.io/v1",
+      "kind": "KafkaDatabase",
+      "metadata": {
+        "name": "kafka",
+        "annotations": {},
+        "creationTimestamp": "2026-11-23T11:55:36.145Z",
+        "labels": {},
+        "uid": "00000000-0000-4000-8000-000000000000",
+        "updateTimestamp": "2026-11-23T11:55:36.145Z"
+      },
+      "spec": {
+        "kafkaCluster": {
+          "connectionConfig": {
+            "bootstrap.servers": "kafka.example.invalid:9092"
+          },
+          "connectionSecretId": "cc-kafka"
+        },
+        "ddlEnvironments": [
+          "confluent-sql-shared"
+        ],
+        "subjectNameStrategy": null
+      },
+      "status": {
+        "environmentsWithAccess": [
+          "confluent-sql-shared"
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "size": 1
+  },
+  "pageable": {
+    "offset": 0,
+    "pageNumber": 0,
+    "pageSize": 20,
+    "paged": true,
+    "sort": {
+      "empty": false,
+      "sorted": true,
+      "unsorted": false
+    },
+    "unpaged": false
+  }
+}

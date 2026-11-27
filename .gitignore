@@ -1,1 +1,4 @@
 charts/*/charts/
+api-key-*.txt
+sql-shared/secrets.yaml
+api-key*

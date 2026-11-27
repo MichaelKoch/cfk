@@ -1,0 +1,6 @@
+{
+  "errors": [
+    "Internal server error.",
+    "<Exception on server side:\norg.apache.flink.table.gateway.api.utils.SqlGatewayException: Failed to getSession.\nCaused by: org.apache.flink.table.gateway.service.utils.SqlGatewayException: Session '00000000-0000-4000-8000-0000000000a1' does not exist.\n\nEnd of exception on server side>"
+  ]
+}

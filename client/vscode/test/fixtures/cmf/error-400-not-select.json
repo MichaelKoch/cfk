@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "Statement 'rec-create' in environment 'confluent-sql-shared' is not a SELECT statement."
+    }
+  ]
+}

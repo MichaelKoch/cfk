@@ -1,0 +1,7 @@
+{
+  "errors": [
+    {
+      "message": "Validation error while creating statement 'rec-ins' in environment 'confluent-sql-shared': INSERT INTO and STATEMENT SET statements in streaming mode require checkpointing. Set 'execution.checkpointing.interval' in statementDefaults.detached.flinkConfiguration of Environment 'confluent-sql-shared', or, on create, in the statement's flinkConfiguration."
+    }
+  ]
+}

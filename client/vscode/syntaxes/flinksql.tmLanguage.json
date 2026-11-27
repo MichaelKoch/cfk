@@ -1,0 +1,5 @@
+{
+  "scopeName": "source.flinksql",
+  "name": "Flink SQL",
+  "patterns": [{ "include": "source.sql" }]
+}

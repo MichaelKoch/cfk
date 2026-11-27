@@ -8,37 +8,29 @@ See [README.md](README.md) for what this project is, how to install it, and how 
 
 ## Repository layout
 
-- `charts/confluent-operators/` – operators chart (CFK, Flink operator, CMF), installed once into `confluent-operator`; creates and watches the instance namespaces
-- `charts/confluent-platform/` – one Confluent Platform instance per namespace (CP custom resources, Flink environment, SQL Gateway); no operators
-- `environments/` – per-instance values (`<namespace>.yaml`); `operators-cp-local.yaml` for the operators
-- `local/` – isolated local minikube cluster (`cp-local-cluster.sh`): create, deploy, test, delete
+- `control-plane/` – values for Confluent's upstream Helm charts (CP Flink Kubernetes Operator, CMF) and the CMF NodePort manifest; namespace `confluent-control-plane`
+- `sql-shared/` – CMF resources of the shared SQL gateway (Environment, SHARED ComputePool, Confluent Cloud Kafka catalog/database and secret mappings), applied via the CMF REST API; namespace `confluent-sql-shared`
+- `sql-shared/secrets.yaml` (git-ignored; format `secrets.example.yaml`) and `api-key-*.txt` (repo root, git-ignored) – Confluent Cloud API keys. Never commit them or copy their values into tracked files
+- `local/` – setup script for the default minikube cluster (`minikube.sh`): check, up, deploy, test, status, delete; pins the chart versions
 - `doc/` – compact feature documentation, including the architecture diagram (`doc/architecture.svg`)
-- `tests/` – end-to-end tests against the deployed cluster (`tests/flink-e2e/`, `tests/sql-gateway-e2e/`)
+- `tests/` – end-to-end tests against the deployed cluster (`tests/cmf-rest-e2e/`)
+- `client/vscode/` – VS Code extension for Flink SQL (TypeScript) with two backends behind one `SqlBackend` interface: CMF REST SQL and the Apache Flink SQL Gateway; see [doc/vscode-extension.md](doc/vscode-extension.md) and [doc/cmf-rest-sql-api.md](doc/cmf-rest-sql-api.md)
 
 ## Setup
 
-Prerequisites (tools, versions, host size) are listed in [doc/local-cluster.md](doc/local-cluster.md#prerequisites); `local/cp-local-cluster.sh check` verifies them. `deploy` adds the Helm repo itself; for `helm lint`/`helm template` without the script:
-
-```bash
-helm repo add confluentinc https://packages.confluent.io/helm
-helm dependency build charts/confluent-operators
-```
+Prerequisites (tools, versions, host size) are listed in [doc/local-cluster.md](doc/local-cluster.md#prerequisites); `local/minikube.sh check` verifies them. `deploy` adds the Helm repo `confluentinc` (`https://packages.confluent.io/helm`) itself.
 
 Keep the prerequisites table, `check`, and the script in sync when adding a dependency (tool, image registry, chart repo, manifest URL). Every container image and version change updates [doc/images.md](doc/images.md).
 
 ## Build, test, and lint
 
 ```bash
-helm lint charts/confluent-operators charts/confluent-platform                    # lint
-helm template cp-local charts/confluent-platform -n cp-local -f environments/cp-local.yaml # render
-local/cp-local-cluster.sh check                                                      # prerequisites: tools, docker, host CPU/memory/disk
-local/cp-local-cluster.sh all                                                        # isolated minikube profile cfk-local: cluster + operators + cp-local + both e2e tests
-local/cp-local-cluster.sh up | deploy | test | stop | delete                         # single steps
-local/cp-local-cluster.sh ui | vscode | flink                                        # Control Center port-forward | VS Code Confluent connection file | CMF registration
-local/cp-local-cluster.sh use                                                        # current kubectl context = cfk-local (registered in ~/.kube/config)
-kubectl get confluent -n cp-local                                                    # verify
-NS=cp-local tests/flink-e2e/run.sh                                                   # Flink SQL e2e test via CMF (Kafka -> Flink -> Kafka)
-NS=cp-local tests/sql-gateway-e2e/run.sh                                             # Flink SQL Gateway e2e test (REST -> session cluster -> Kafka)
+local/minikube.sh check                  # prerequisites, node size
+local/minikube.sh all                    # up + deploy + test on the default minikube
+local/minikube.sh up | deploy | test | status | use | stop | delete   # single steps (delete keeps minikube)
+CMF_URL=http://$(minikube ip):30080 tests/cmf-rest-e2e/run.sh        # shared SQL gateway e2e (CMF REST, SHARED pool)
+(cd client/vscode && npm install && npm run compile)                  # VS Code extension build; F5 in client/vscode runs it
+(cd client/vscode && npm run typecheck && npm run lint && npm test)  # extension checks (unit tests with mock servers, no cluster)
 ```
 
 ## Code style and conventions
@@ -51,7 +43,7 @@ NS=cp-local tests/sql-gateway-e2e/run.sh                                        
 
 - Always document features as compact Markdown files in the `doc/` folder (one file per feature or topic, short and to the point).
 - No drift between features and docs: every change that adds, changes, or removes a feature updates the matching file in `doc/` in the same change. A feature change without a matching doc update is incomplete.
-- The architecture diagram [doc/architecture.svg](doc/architecture.svg) (described in [doc/architecture.md](doc/architecture.md)) must always match the charts and `environments/`. No drift allowed: any change to components, namespaces/instances, per-environment toggles, versions, ports, or connections between components updates the SVG (and `architecture.md` if its table is affected) in the same change. Keep it a hand-written landscape SVG, check it renders without overlapping text, and treat a change that leaves the diagram stale as incomplete.
+- The architecture diagram [doc/architecture.svg](doc/architecture.svg) (described in [doc/architecture.md](doc/architecture.md)) must always match `control-plane/`, `sql-shared/` and `local/`. No drift allowed: any change to components, namespaces/instances, per-environment toggles, versions, ports, or connections between components updates the SVG (and `architecture.md` if its table is affected) in the same change. Keep it a hand-written landscape SVG, check it renders without overlapping text, and treat a change that leaves the diagram stale as incomplete.
 
 ## Git and pull requests
 
