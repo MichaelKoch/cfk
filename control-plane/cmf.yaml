@@ -12,14 +12,14 @@ resources:
   limits: { cpu: 1, memory: 1Gi }
 persistence:
   dataVolumeCapacity: 1Gi
-# Account key of the Azure artifact storage (cmf.artifacts below), from the Secret cmf-azure-storage that
-# local/minikube.sh deploy creates from the git-ignored azure-storage.txt. Optional: without it no artifacts.
+# Account key of the artifact store (Azurite, control-plane/azurite.yaml; cmf.artifacts below), from the Secret
+# cmf-artifact-store that local/minikube.sh deploy generates once.
 extraEnv:
-  - name: AZURE_STORAGE_KEY
+  - name: ARTIFACT_STORE_KEY
     valueFrom:
-      secretKeyRef: { name: cmf-azure-storage, key: account-key, optional: true }
-# WORKAROUND (customer-code connectors, doc/artifacts.md). Azure filesystem plugin for the artifact storage: CMF 2.5.1's bundled azure-fs-hadoop plugin lacks jackson-core
-# (every abfs:// access fails with NoClassDefFoundError com/fasterxml/jackson/core/JsonParseException). The init
+      secretKeyRef: { name: cmf-artifact-store, key: account-key }
+# WORKAROUND (customer-code connectors, doc/artifacts.md). Azure filesystem plugin (wasb://, abfs://) for the artifact storage: CMF 2.5.1's bundled azure-fs-hadoop plugin lacks jackson-core
+# (every access fails with NoClassDefFoundError com/fasterxml/jackson/core/JsonParseException). The init
 # container copies the working plugin of the pool's Flink image (same image as computePool.image in helm/values.yaml,
 # already on the node) to extraPluginsDir/azure-fs-hadoop, which replaces the bundled one (cmf.artifacts below).
 initContainers:
@@ -37,14 +37,15 @@ mountedVolumes:
   volumeMounts:
     - { name: extra-plugins, mountPath: /opt/cmf/extra-plugins, readOnly: true }
 cmf:
-  # Artifact management (connector/format/UDF JARs) on Azure Blob (ADLS Gen2). Off here; local/minikube.sh deploy
-  # turns it on when azure-storage.txt exists, with
-  #   basePath: abfs://cmf@<account>.dfs.core.windows.net/artifacts
-  #   configuration: { fs.azure.account.key.<account>.dfs.core.windows.net: ${AZURE_STORAGE_KEY} }
-  # The chart then adds one compile worker pod (Flink 2.3 compiler, 3Gi): statements that use artifacts compile
-  # there. See doc/artifacts.md.
+  # Artifact management (connector/format/UDF JARs) on the in-cluster Azurite (control-plane/azurite.yaml): Blob API,
+  # so wasb:// instead of abfs://. Host after "@" = Service cmfartifacts (first label = storage account).
+  # The chart adds one compile worker pod (Flink 2.3 compiler, 3Gi): statements that use artifacts compile there.
+  # The pool needs the same key to download the artifacts (helm/values.yaml artifactStore). See doc/artifacts.md.
   artifacts:
-    enabled: false
+    enabled: true
+    basePath: wasb://cmf@cmfartifacts.confluent-control-plane.svc.cluster.local/artifacts
+    configuration:
+      fs.azure.account.key.cmfartifacts.confluent-control-plane.svc.cluster.local: ${ARTIFACT_STORE_KEY}
     extraPluginsDir: /opt/cmf/extra-plugins # azure-fs-hadoop from the init container above
   telemetry:
     enabled: false # no daily usage reporting to Confluent (on by default since CMF 2.5)

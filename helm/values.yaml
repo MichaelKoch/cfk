@@ -55,11 +55,18 @@ computePool:
     - https://repo1.maven.org/maven2/org/apache/flink/flink-connector-files/2.3.0/flink-connector-files-2.3.0.jar
   downloadImage: curlimages/curl:8.11.1 # init container download-jars (libJars)
 
-# Azure storage account (ADLS Gen2) of CMF's artifact storage (control-plane/cmf.yaml) and of filesystem tables
-# (abfs://<container>@<accountName>.dfs.core.windows.net/...). With both set, the pool gets
-# fs.azure.account.key.<accountName>.dfs.core.windows.net, so the session cluster can download connector artifacts
-# and read/write the files. The key ends up in the FlinkComputePool, CMF and the Flink ConfigMap (not in git):
-# local/minikube.sh deploy fills both from the git-ignored azure-storage.txt. See doc/artifacts.md.
+# CMF's artifact store: Azurite in the cluster (control-plane/azurite.yaml, cmf.artifacts.basePath wasb://cmf@<host>/...
+# in control-plane/cmf.yaml). With accountKey set, the pool gets fs.azure.account.key.<host>, so the session cluster
+# can download the connector/format artifacts of a statement. local/minikube.sh deploy fills the key from the
+# Secret cmf-artifact-store. See doc/artifacts.md.
+artifactStore:
+  host: cmfartifacts.confluent-control-plane.svc.cluster.local # Service = storage account (first label)
+  accountKey: ""
+
+# Azure storage account (ADLS Gen2) of the filesystem tables (abfs://<container>@<accountName>.dfs.core.windows.net/...).
+# With both set, the pool gets fs.azure.account.key.<accountName>.dfs.core.windows.net, so the session cluster can
+# read/write the files. Both keys end up in the FlinkComputePool, CMF and the Flink ConfigMap (not in git):
+# local/minikube.sh deploy fills this one from the git-ignored azure-storage.txt. See doc/artifacts.md.
 azureStorage:
   accountName: ""
   accountKey: ""

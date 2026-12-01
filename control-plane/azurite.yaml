@@ -1,0 +1,104 @@
+# Azurite (Azure Blob emulator) as the in-cluster store of CMF's artifacts (connector/format JARs), namespace
+# confluent-control-plane. The session cluster downloads every artifact a statement uses for each statement; from
+# here that takes well under a second instead of ~10 s from Azure (doc/artifacts.md#artifact-store).
+#
+# Azurite has no ADLS Gen2 (dfs) endpoint, so the artifacts use wasb:// (Blob API, same Flink plugin azure-fs-hadoop):
+#   wasb://cmf@cmfartifacts.confluent-control-plane.svc.cluster.local/artifacts
+# The Service name is the storage account: wasb takes the host after "@" as the endpoint (http, port 80) and its
+# first label as the account, and Azurite reads the account from the first label of the Host header.
+# Account key: Secret cmf-artifact-store (key account-key, base64), generated once by local/minikube.sh deploy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: azurite-data
+  namespace: confluent-control-plane
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 2Gi }
+---
+# Creates the blob container "cmf" after Azurite starts (postStart below): the wasb client does not create it, a write
+# into a missing container fails with a NullPointerException in NativeAzureFileSystem.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: azurite-init
+  namespace: confluent-control-plane
+data:
+  create-container.js: |
+    // Create the blob container "cmf" (PUT ?restype=container, SharedKey); retried until Azurite listens. 409 = exists
+    const http = require("http"), crypto = require("crypto");
+    const [account, key] = process.env.AZURITE_ACCOUNTS.split(":"), container = "cmf";
+    let tries = 0;
+    (function put() {
+      const date = new Date().toUTCString(), version = "2021-08-06";
+      const toSign = `PUT\n\n\n\n\n\n\n\n\n\n\n\nx-ms-date:${date}\nx-ms-version:${version}\n/${account}/${container}\nrestype:container`;
+      const sig = crypto.createHmac("sha256", Buffer.from(key, "base64")).update(toSign, "utf8").digest("base64");
+      const retry = (why) => (++tries < 30 ? setTimeout(put, 1000) : (console.error(why), process.exit(1)));
+      http.request({ host: "127.0.0.1", port: 10000, method: "PUT", path: `/${container}?restype=container`,
+        headers: { Host: `${account}.local`, "x-ms-date": date, "x-ms-version": version, "Content-Length": 0,
+          Authorization: `SharedKey ${account}:${sig}` } },
+        (res) => (res.statusCode === 201 || res.statusCode === 409 ? process.exit(0) : retry(`HTTP ${res.statusCode}`)))
+        .on("error", (e) => retry(e.message)).end();
+    })();
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: azurite
+  namespace: confluent-control-plane
+  labels: { app.kubernetes.io/name: azurite }
+spec:
+  replicas: 1
+  strategy: { type: Recreate } # one writer on the volume
+  selector:
+    matchLabels: { app.kubernetes.io/name: azurite }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: azurite }
+    spec:
+      tolerations:
+        - key: hugoboss.com/confluent-enabled # taint of the nodes for Confluent (doc/control-plane.md#node-taint)
+          operator: Equal
+          value: "true"
+      containers:
+        - name: azurite
+          image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+          # Blob service only. --skipApiVersionCheck: the wasb client (legacy Azure Storage SDK in hadoop-azure)
+          # sends an API version of its own
+          command: [azurite-blob, --blobHost, 0.0.0.0, --blobPort, "10000", --location, /data, --skipApiVersionCheck, --disableTelemetry]
+          env:
+            - name: ARTIFACT_STORE_KEY
+              valueFrom:
+                secretKeyRef: { name: cmf-artifact-store, key: account-key }
+            - name: AZURITE_ACCOUNTS # <account>:<key>; replaces Azurite's well-known devstoreaccount1
+              value: "cmfartifacts:$(ARTIFACT_STORE_KEY)"
+          ports:
+            - { name: blob, containerPort: 10000 }
+          lifecycle:
+            postStart:
+              exec: { command: [node, /init/create-container.js] }
+          readinessProbe:
+            tcpSocket: { port: blob }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 1, memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: init, mountPath: /init, readOnly: true }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: azurite-data }
+        - name: init
+          configMap: { name: azurite-init }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cmfartifacts # = storage account name, see above
+  namespace: confluent-control-plane
+spec:
+  selector: { app.kubernetes.io/name: azurite }
+  ports:
+    - { name: blob, port: 80, targetPort: blob }

@@ -5,30 +5,32 @@
 #                             Confluent's upstream Helm charts (control-plane/*.yaml)
 #   confluent-sql-shared      helm/ chart: CFK custom resources for the CMF Environment, SHARED ComputePool and the
 #                             Confluent Cloud catalog; CFK syncs them to CMF. One Flink 2.3 session cluster; SQL
-#                             statements go to the CMF REST API (NodePort 30080). With azure-storage.txt: CMF artifacts
-#                             for filesystem (csv, json, parquet) and JDBC (Postgres) tables in _env_<env>
+#                             statements go to the CMF REST API (NodePort 30080). CMF artifacts (in-cluster Azurite,
+#                             control-plane/azurite.yaml) for JDBC (Postgres) tables and, with azure-storage.txt,
+#                             filesystem (csv, json, parquet) tables on ADLS Gen2 in _env_<env>
 #
 # All kubectl/helm calls pin the minikube context; the current context is not changed.
 #
 #   local/minikube.sh check    verify prerequisites: tools, docker, host CPU/memory/disk, node size vs. container limits
-#   local/minikube.sh up       check + create (6 CPU / 16 GiB) or start minikube, local-path storage, cert-manager
-#   local/minikube.sh deploy   install/upgrade operator, CMF, CFK and the helm/ chart, wait for the shared pool,
+#   local/minikube.sh up       check + create (8 CPU / 20 GiB) or start minikube, local-path storage, cert-manager
+#   local/minikube.sh deploy   install/upgrade operator, Azurite, CMF, CFK and the helm/ chart, wait for the shared pool,
 #                              upload the CMF connector/format artifacts
 #   local/minikube.sh test     e2e test: SQL through the CMF REST API
 #   local/minikube.sh all      up + deploy + test (fresh machine: this is the only command needed)
 #   local/minikube.sh status   pods, CMF environments, pools and statements
 #   local/minikube.sh use      make minikube the current kubectl context
+#   local/minikube.sh resize   set the running node to CPUS / MEMORY_MB (default 8 CPU / 20 GiB); pods keep running
 #   local/minikube.sh stop     stop minikube (keeps data)
 #   local/minikube.sh delete   remove statements, uninstall the chart (CFK deletes the CMF resources), CFK, CMF and the
 #                              operator, delete both namespaces; minikube stays
 #
 # Confluent Cloud API keys: helm/secrets.yaml (git-ignored, format helm/secrets.example.yaml); without it no Kafka catalog.
-# Overrides (env), for creating minikube: CPUS, MEMORY_MB, K8S_VERSION. Prerequisites: doc/local-cluster.md#prerequisites
+# Overrides (env), for creating or resizing minikube: CPUS, MEMORY_MB; for creating: K8S_VERSION. Prerequisites: doc/local-cluster.md#prerequisites
 set -euo pipefail
 
 PROFILE=minikube # default minikube cluster
-CPUS=${CPUS:-6}
-MEMORY_MB=${MEMORY_MB:-16384}
+CPUS=${CPUS:-8}
+MEMORY_MB=${MEMORY_MB:-20480}
 RESERVED_CPU_M=500       # kubelet system-reserved: kept back from pods for kubelet, containerd and the OS
 RESERVED_MEMORY_MB=1024
 K8S_VERSION=${K8S_VERSION:-v1.37.0}
@@ -43,8 +45,9 @@ SQL_RELEASE=sql-shared       # helm/ chart in SQL_NS
 CMF_NODEPORT=30080           # control-plane/cmf-nodeport.yaml
 MIN_FREE_DISK_GB=20
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-AZURE_STORAGE_FILE=$ROOT/azure-storage.txt # git-ignored Azure connection string: CMF artifacts on abfs:// (doc/artifacts.md)
-AZURE_CONTAINER=cmf          # blob container (ADLS Gen2 file system) of the artifacts
+AZURE_STORAGE_FILE=$ROOT/azure-storage.txt # git-ignored Azure connection string: filesystem tables on abfs:// (doc/artifacts.md)
+AZURE_CONTAINER=cmf          # blob container (ADLS Gen2 file system) of the e2e test's table files
+ARTIFACT_STORE_SECRET=cmf-artifact-store # account key of the Azurite artifact store (control-plane/azurite.yaml), generated once
 kubectl() { command kubectl --context "$PROFILE" "$@"; }
 helm() { command helm --kube-context "$PROFILE" "$@"; }
 die() { echo "error: $*" >&2; exit 1; }
@@ -111,7 +114,7 @@ check() {
   fi
 }
 
-# limit_node: make a new node really CPUS/MEMORY_MB and report that as its capacity.
+# limit_node: make the node really CPUS/MEMORY_MB and report that as its capacity (new node, or resize).
 # - minikube's docker driver skips --cpus on cgroup v2 hosts and allows 2x memory as swap: set the real limits.
 # - kubelet (cAdvisor) takes capacity from /sys/devices/system/cpu/online and MemTotal in /proc/meminfo, which
 #   show the host inside a container; a unit in the node bind-mounts container-sized copies before kubelet
@@ -131,7 +134,9 @@ ExecStart=/bin/sh -c 'mountpoint -q /proc/meminfo || { sed "s/^MemTotal:.*/MemTo
 [Install]
 WantedBy=kubelet.service multi-user.target
 EOF
-  docker exec "$PROFILE" sh -c 'systemctl daemon-reload && systemctl enable --now node-size.service && systemctl restart kubelet'
+  # drop the copies of an earlier size (resize), then mount the new ones
+  docker exec "$PROFILE" sh -c 'umount /sys/devices/system/cpu/online /proc/meminfo 2>/dev/null
+    systemctl daemon-reload && systemctl enable node-size.service && systemctl restart node-size.service && systemctl restart kubelet'
   minikube -p "$PROFILE" update-context >/dev/null
   for _ in $(seq 60); do # until kubelet re-registered the node with the new capacity
     [[ $(kubectl get node "$PROFILE" -o jsonpath='{.status.capacity.cpu}' 2>/dev/null) == "$CPUS" ]] && break
@@ -159,6 +164,16 @@ up() {
   kubectl -n cert-manager wait --for=condition=Available deploy --all --timeout=300s
 }
 
+
+# Resize the running node in place: container limits, reported capacity, kubelet restart. Pods keep running.
+resize() {
+  running || die "minikube is not running: run 'local/minikube.sh up' first"
+  local host_cpus host_mem_mb
+  host_cpus=$(docker info -f '{{.NCPU}}') host_mem_mb=$(($(docker info -f '{{.MemTotal}}') / 1048576))
+  ((host_cpus >= CPUS && host_mem_mb >= MEMORY_MB)) || die "docker host has $host_cpus CPUs / $host_mem_mb MiB, less than CPUS=$CPUS / MEMORY_MB=$MEMORY_MB"
+  limit_node
+  node_size
+}
 
 cmf_api() { echo "http://$(minikube -p "$PROFILE" ip):$CMF_NODEPORT/cmf/api/v1"; }
 
@@ -201,7 +216,12 @@ upload_artifacts() {
   env=$(sql_env)
   for a in "${CMF_ARTIFACTS[@]}"; do
     read -r name type id paths <<<"$a"
-    if curl -sf -o /dev/null "$(cmf_api)/environments/$env/artifacts/$name"; then continue; fi
+    # READY: nothing to do. Any other phase (FILE_MISSING after the artifact store changed or lost its volume): replace
+    case $(curl -sf "$(cmf_api)/environments/$env/artifacts/$name" | jq -r .status.phase || true) in
+      READY) continue ;;
+      "") ;;
+      *) cmf DELETE "/environments/$env/artifacts/$name" >/dev/null ;;
+    esac
     parts=()
     for p in ${paths//,/ }; do maven_get "$p" "$TMP_DIR/${p##*/}"; parts+=("$TMP_DIR/${p##*/}"); done
     if ((${#parts[@]} == 1)); then
@@ -234,25 +254,28 @@ deploy() {
     --set-string operatorPod.annotations.config-sha="$(sha256sum "$ROOT/control-plane/flink-kubernetes-operator.yaml" | cut -c1-12)" \
     >/dev/null # the annotation restarts the operator when its values (config) change
   echo "installed CP Flink Kubernetes Operator (chart $FLINK_OPERATOR_CHART)"
-  # Artifact storage on Azure (optional): the key as a Secret for CMF (AZURE_STORAGE_KEY), base path and account for
-  # CMF, the key for the pool (sql-shared value azureStorage); passed as generated values files, never as arguments
-  local cmf_values=(-f "$ROOT/control-plane/cmf.yaml") pool_values=() account="" key=""
+  # Artifact store: Azurite with a generated account key (Secret, read by Azurite, CMF and - through the sql-shared
+  # value artifactStore - the pool). Credentials go into generated values files, never into arguments.
+  kubectl -n "$CONTROL_PLANE_NS" get secret "$ARTIFACT_STORE_SECRET" >/dev/null 2>&1 ||
+    kubectl -n "$CONTROL_PLANE_NS" create secret generic "$ARTIFACT_STORE_SECRET" --from-file=account-key=<(head -c 32 /dev/urandom | base64 -w0) >/dev/null
+  kubectl apply -f "$ROOT/control-plane/azurite.yaml" >/dev/null
+  kubectl -n "$CONTROL_PLANE_NS" rollout status deploy/azurite --timeout=5m >/dev/null
+  kubectl -n "$CONTROL_PLANE_NS" delete secret cmf-azure-storage --ignore-not-found >/dev/null # before Azurite: Azure key for CMF
+  echo "installed Azurite (CMF artifact store, wasb://cmf@cmfartifacts.$CONTROL_PLANE_NS.svc.cluster.local/artifacts)"
+  local pool_values=(-f "$TMP_DIR/pool-storage.json") account="" key=""
+  # Azure storage account of the filesystem tables (optional): its key for the pool (sql-shared value azureStorage)
   if [[ -f $AZURE_STORAGE_FILE ]]; then
     account=$(azure_value AccountName) key=$(azure_value AccountKey)
     [[ -n $account && -n $key ]] || die "$AZURE_STORAGE_FILE: expected an Azure connection string with AccountName and AccountKey"
-    kubectl -n "$CONTROL_PLANE_NS" create secret generic cmf-azure-storage --from-file=account-key=<(printf %s "$key") \
-      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-    jq -n --arg a "$account" --arg c "$AZURE_CONTAINER" '{cmf: {artifacts: {enabled: true,
-      basePath: "abfs://\($c)@\($a).dfs.core.windows.net/artifacts",
-      configuration: {"fs.azure.account.key.\($a).dfs.core.windows.net": "${AZURE_STORAGE_KEY}"}}}}' >"$TMP_DIR/cmf-artifacts.json"
-    jq -n --arg a "$account" --arg k "$key" '{azureStorage: {accountName: $a, accountKey: $k}}' >"$TMP_DIR/pool-storage.json"
-    cmf_values+=(-f "$TMP_DIR/cmf-artifacts.json") pool_values=(-f "$TMP_DIR/pool-storage.json")
-    echo "CMF artifacts: abfs://$AZURE_CONTAINER@$account.dfs.core.windows.net/artifacts (azure-storage.txt)"
+    echo "filesystem tables: abfs://<container>@$account.dfs.core.windows.net (azure-storage.txt)"
   else
-    echo "no azure-storage.txt (Azure connection string): CMF artifacts off"
+    echo "no azure-storage.txt (Azure connection string): no filesystem tables on Azure"
   fi
+  kubectl -n "$CONTROL_PLANE_NS" get secret "$ARTIFACT_STORE_SECRET" -o json |
+    jq --arg a "$account" --arg k "$key" '{artifactStore: {accountKey: (.data["account-key"] | @base64d)},
+      azureStorage: {accountName: $a, accountKey: $k}}' >"$TMP_DIR/pool-storage.json"
   helm upgrade --install cmf confluentinc/confluent-manager-for-apache-flink --version "$CMF_CHART" \
-    -n "$CONTROL_PLANE_NS" "${cmf_values[@]}" --wait --timeout 10m >/dev/null
+    -n "$CONTROL_PLANE_NS" -f "$ROOT/control-plane/cmf.yaml" --wait --timeout 10m >/dev/null
   kubectl apply -f "$ROOT/control-plane/cmf-nodeport.yaml" >/dev/null
   echo "installed CMF (chart $CMF_CHART), REST API $(cmf_api)"
   for _ in $(seq 60); do curl -sf -o /dev/null "$(cmf_api)/environments" && break; sleep 2; done
@@ -283,7 +306,7 @@ deploy() {
   kubectl -n "$SQL_NS" get "${SQL_CRS#cmfrestclass,}" -o jsonpath='{range .items[*]}{.kind}/{.metadata.name}: {.status.cmfSync.status} {.status.cmfSync.errorMessage}{"\n"}{end}' |
     awk '$2 != "Created" {bad = 1} {print} END {exit bad}' >/dev/null || {
       kubectl -n "$SQL_NS" get "$SQL_CRS"; die "not all CFK resources synced to CMF"; }
-  [[ -z $account ]] || upload_artifacts
+  upload_artifacts
   status
 }
 
@@ -376,6 +399,7 @@ case ${1:-} in
   all) up && deploy && run_tests ;;
   status) status ;;
   use) command kubectl config use-context "$PROFILE" ;;
+  resize) resize ;;
   stop) minikube stop -p "$PROFILE" ;;
   delete) delete ;;
   *) sed -n '2,/^set -euo/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;

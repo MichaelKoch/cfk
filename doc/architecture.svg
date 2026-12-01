@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
-  <title>cfk architecture: default minikube with confluent-control-plane (CFK, CMF, Flink operator) and the shared SQL gateway as CFK resources in confluent-sql-shared; filesystem and JDBC tables via CMF artifacts on Azure</title>
+  <title>cfk architecture: default minikube with confluent-control-plane (CFK, CMF, Flink operator) and the shared SQL gateway as CFK resources in confluent-sql-shared; filesystem and JDBC tables via CMF artifacts on the in-cluster Azurite, table files on Azure</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
@@ -24,7 +24,7 @@
 
   <!-- Title -->
   <text x="30" y="38" font-size="22" font-weight="700" fill="#222">Shared Flink SQL gateway on Kubernetes: architecture</text>
-  <text x="30" y="60" class="s">Default minikube cluster, set up by local/minikube.sh: Confluent's upstream charts in confluent-control-plane, the shared SQL gateway as CFK custom resources (helm/ chart) in confluent-sql-shared, CMF artifacts on Azure</text>
+  <text x="30" y="60" class="s">Default minikube cluster, set up by local/minikube.sh: Confluent's upstream charts in confluent-control-plane, the shared SQL gateway as CFK custom resources (helm/ chart) in confluent-sql-shared, CMF artifacts on Azurite</text>
 
   <!-- Cluster frame -->
   <rect x="20" y="75" width="1560" height="780" rx="10" fill="none" stroke="#bbb" stroke-width="1.5"/>
@@ -51,24 +51,29 @@
   <text x="80" y="366" class="s">SQL compiler container: Flink 2.3 (1Gi) · environment catalog on</text>
   <text x="80" y="383" class="s">SQLite on a PVC · trial license · telemetry off</text>
   <text x="80" y="400" class="s">watches confluent-sql-shared · 100m / 768Mi (limit 1Gi)</text>
-  <text x="80" y="417" class="s">optional: artifacts on Azure Blob (abfs://) · init azure-fs-plugin</text>
+  <text x="80" y="417" class="s">artifacts on Azurite (wasb://, compile worker) · init azure-fs-plugin</text>
 
   <path d="M305,430 V478" class="flow"/>
   <text x="315" y="459" class="lbl">creates FlinkDeployment "shared"</text>
 
-  <rect x="65" y="480" width="480" height="120" rx="6" class="op"/>
+  <rect x="65" y="480" width="480" height="105" rx="6" class="op"/>
   <text x="80" y="503" class="t">CP Flink Kubernetes Operator 1.16.1-cp2</text>
   <text x="80" y="522" class="s">release cp-flink-kubernetes-operator · chart 1.161.2</text>
   <text x="80" y="539" class="s">Reconciles FlinkDeployment → JobManager / TaskManager pods</text>
   <text x="80" y="556" class="s">watches confluent-sql-shared · creates the flink service account there</text>
   <text x="80" y="573" class="s">admission webhook (certs from cert-manager) · 100m / 512Mi (limit 1Gi)</text>
 
-  <rect x="65" y="630" width="480" height="120" rx="6" class="op"/>
-  <text x="80" y="653" class="t">CMF compile worker · cmf-compile-worker (optional)</text>
-  <text x="80" y="672" class="s">only with artifacts (azure-storage.txt) · cp-cmf 2.5.1 · Flink 2.3 compiler</text>
-  <text x="80" y="689" class="s">compiles statements of environments with artifacts, called by CMF (TLS)</text>
-  <text x="80" y="706" class="s">resolves artifacts by label: filesystem, csv, json, parquet, jdbc</text>
-  <text x="80" y="723" class="s">0.5 CPU / 3Gi</text>
+  <rect x="65" y="597" width="480" height="86" rx="6" class="op"/>
+  <text x="80" y="617" class="t">CMF compile worker · cmf-compile-worker</text>
+  <text x="80" y="635" class="s">cp-cmf 2.5.1 · Flink 2.3 compiler · 0.5 CPU / 3Gi</text>
+  <text x="80" y="652" class="s">compiles statements of environments with artifacts, called by CMF (TLS)</text>
+  <text x="80" y="669" class="s">resolves artifacts by label: filesystem, csv, json, parquet, jdbc</text>
+
+  <rect x="65" y="695" width="480" height="62" rx="6" class="infra"/>
+  <text x="80" y="715" class="t">Azurite 3.38.0 · CMF artifact store (control-plane/azurite.yaml)</text>
+  <text x="80" y="732" class="s">Service cmfartifacts:80 (= storage account) · wasb://cmf@cmfartifacts.…</text>
+  <text x="80" y="748" class="s">connector/format JARs, plans · 2Gi PVC · key: Secret cmf-artifact-store</text>
+  <path d="M65,410 H55 V725 H63" class="flow"/>
 
   <!-- ===== confluent-sql-shared ===== -->
   <rect x="600" y="110" width="955" height="655" rx="8" class="ns"/>
@@ -99,7 +104,7 @@
   <text x="975" y="366" class="s">JobManager 2 CPU / 1024m</text>
   <text x="975" y="383" class="s">every statement runs as a job</text>
   <text x="975" y="400" class="s">lib + flink-connector-files (init, libJars)</text>
-  <text x="975" y="417" class="s">optional: Azure key → abfs://</text>
+  <text x="975" y="417" class="s">keys: Azurite, optional Azure (abfs://)</text>
 
   <rect x="1290" y="290" width="245" height="140" rx="6" class="flink"/>
   <text x="1305" y="313" class="t">TaskManagers</text>
@@ -119,10 +124,10 @@
   <text x="635" y="556" class="s">curl, confluent CLI, web UI, VS Code</text>
 
   <rect x="960" y="480" width="575" height="120" rx="6" class="flink"/>
-  <text x="975" y="503" class="t">Tables in _env_catalog from CMF artifacts (optional, azure-storage.txt)</text>
+  <text x="975" y="503" class="t">Tables in _env_catalog from CMF artifacts (filesystem: azure-storage.txt)</text>
   <text x="975" y="522" class="s">filesystem: csv · json · parquet on abfs:// (connector + format artifacts)</text>
   <text x="975" y="539" class="s">jdbc: existing PostgreSQL, one CREATE TABLE per table (merged JDBC artifact)</text>
-  <text x="975" y="556" class="s">compiled on the compile worker · JARs shipped with each job (connectorJarUris)</text>
+  <text x="975" y="556" class="s">compiled on the compile worker · JARs fetched from Azurite for each job</text>
   <text x="975" y="573" class="s">pool lib: + flink-connector-files · no JDBC catalog in CMF (doc/catalogs.md)</text>
 
   <path d="M1100,480 V432" class="flow"/>
@@ -136,9 +141,9 @@
 
   <rect x="1230" y="630" width="305" height="120" rx="6" class="infra" stroke-dasharray="5 3"/>
   <text x="1245" y="653" class="t">Azure Blob (external, optional)</text>
-  <text x="1245" y="672" class="s">ADLS Gen2 · container cmf · abfs://</text>
-  <text x="1245" y="689" class="s">artifacts/: connector JARs, plans (CMF)</text>
-  <text x="1245" y="706" class="s">data/: filesystem tables (csv, json, parquet)</text>
+  <text x="1245" y="672" class="s">ADLS Gen2 · abfs://</text>
+  <text x="1245" y="689" class="s">filesystem tables (csv, json, parquet)</text>
+  <text x="1245" y="706" class="s">read and written by the TaskManagers</text>
   <text x="1245" y="723" class="s">key: git-ignored azure-storage.txt</text>
 
   <path d="M1537,400 H1547 V690 H1537" class="flow"/>
@@ -149,20 +154,22 @@
   <text x="573" y="525" class="lbl" transform="rotate(-90 573 525)">REST :30080</text>
   <path d="M545,325 H618" class="flow"/>
   <text x="552" y="318" class="lbl">manages</text>
-  <path d="M547,590 H590 V455 H1000 V432" class="ctl"/>
+  <path d="M547,570 H590 V455 H1000 V432" class="ctl"/>
+  <path d="M1000,600 V615 H610 V740 H547" class="flow"/>
+  <text x="640" y="611" class="lbl">artifact JARs per statement (wasb://, in-cluster)</text>
   <text x="925" y="450" class="lbl" fill="#6a4fa3">reconciles</text>
 
   <!-- Node and cluster prerequisites -->
   <rect x="45" y="780" width="520" height="60" rx="6" class="infra"/>
-  <text x="60" y="798" class="t">Node minikube: 6 CPU / 16 GiB, no swap</text>
-  <text x="60" y="815" class="s">allocatable 5.5 CPU / 15 GiB · NodePort 30080 (CMF)</text>
+  <text x="60" y="798" class="t">Node minikube: 8 CPU / 20 GiB, no swap</text>
+  <text x="60" y="815" class="s">allocatable 7.5 CPU / 19 GiB · NodePort 30080 (CMF)</text>
   <text x="60" y="831" class="s">all pods tolerate taint hugoboss.com/confluent-enabled=true</text>
   <rect x="600" y="780" width="460" height="60" rx="6" class="infra"/>
   <text x="615" y="802" class="t">cert-manager v1.21.2 (installed by up)</text>
   <text x="615" y="822" class="s">Issues the Flink operator webhook certificate</text>
   <rect x="1080" y="780" width="475" height="60" rx="6" class="infra"/>
   <text x="1095" y="802" class="t">Storage class local-path (installed by up)</text>
-  <text x="1095" y="822" class="s">minikube storage-provisioner-rancher addon (CMF PVC)</text>
+  <text x="1095" y="822" class="s">minikube storage-provisioner-rancher addon (CMF and Azurite PVCs)</text>
 
   <!-- Legend -->
   <g transform="translate(30,872)">

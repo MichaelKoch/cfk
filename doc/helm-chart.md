@@ -23,7 +23,8 @@ Needs CFK 3.3.0+ with `enableCMFDay2Ops` and `enableFlinkSQL` watching the names
 | `environment.name` | `catalog` → catalog `_env_catalog` (prefix fixed by CMF). Renaming means a new environment: `delete`, then `deploy` |
 | `computePool.*` | `state: SUSPENDED` stops the session cluster; `flinkConfiguration`; `prewarm.taskManagers` (default 1) sets `slotmanager.number-of-slots.min`; `podTemplate` merged with `tolerations` / `nodeSelector` |
 | `computePool.libJars`, `.downloadImage` | JARs added to the pool's `/opt/flink/lib` by init containers (default `flink-connector-files` 2.3.0) |
-| `azureStorage.accountName` / `.accountKey` | Pool key for `abfs://`; filled by `deploy` from `azure-storage.txt` |
+| `artifactStore.host` / `.accountKey` | Pool key for CMF's artifact store (Azurite, `wasb://`); key filled by `deploy` from the Secret `cmf-artifact-store` ([artifacts.md](artifacts.md#artifact-store)) |
+| `azureStorage.accountName` / `.accountKey` | Pool key for `abfs://` (filesystem tables); filled by `deploy` from `azure-storage.txt` |
 | `confluentCloud.*` | `enabled`; endpoints; `apiKey` / `apiSecret` from `helm/secrets.yaml` or `existingSecret` |
 | `cmfRestClass.*`, `tolerations`, `nodeSelector` | CMF endpoint (optional mTLS); node taint ([control-plane.md](control-plane.md#node-taint)) |
 

@@ -40,8 +40,14 @@ cmfRestClassRef:
 {{- end -}}
 {{- with .Values.azureStorage -}}
 {{- if and .accountName .accountKey -}}
-{{/* abfs:// for CMF artifacts (connector JARs) and filesystem tables */}}
+{{/* abfs:// for filesystem tables */}}
 {{- $_ := set $conf (printf "fs.azure.account.key.%s.dfs.core.windows.net" .accountName) .accountKey -}}
+{{- end -}}
+{{- end -}}
+{{- with .Values.artifactStore -}}
+{{- if and .host .accountKey -}}
+{{/* wasb:// for CMF artifacts (connector/format JARs) on Azurite */}}
+{{- $_ := set $conf (printf "fs.azure.account.key.%s" .host) .accountKey -}}
 {{- end -}}
 {{- end -}}
 {{- toYaml $conf -}}

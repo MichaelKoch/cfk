@@ -14,7 +14,7 @@ Built into CMF 2.5.1 SQL: connectors `kafka`, `upsert-kafka`, `datagen`, `faker`
 
 ```bash
 cp helm/secrets.example.yaml helm/secrets.yaml   # Confluent Cloud API keys (git-ignored); optional
-echo '<Azure connection string>' > azure-storage.txt   # Azure Blob for artifacts and files (git-ignored); optional
+echo '<Azure connection string>' > azure-storage.txt   # Azure Blob for filesystem tables (git-ignored); optional
 local/minikube.sh check   # prerequisites
 local/minikube.sh all     # minikube + CMF + CFK + chart + artifacts + e2e test
 ```
