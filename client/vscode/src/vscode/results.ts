@@ -135,9 +135,9 @@ export class ResultsService implements vscode.Disposable {
     this.maxRowsSetting = () => v;
   }
 
-  /** View state of the selected record: only the visible page is serialised. */
-  viewState(): ResultViewState | undefined {
-    const r = this.selected();
+  /** View state of a record (default: the selected one): only the visible page is serialised. */
+  viewState(record?: ResultRecord): ResultViewState | undefined {
+    const r = record ?? this.selected();
     if (!r) {
       return undefined;
     }

@@ -12,7 +12,40 @@ resources:
   limits: { cpu: 1, memory: 1Gi }
 persistence:
   dataVolumeCapacity: 1Gi
+# Account key of the Azure artifact storage (cmf.artifacts below), from the Secret cmf-azure-storage that
+# local/minikube.sh deploy creates from the git-ignored azure-storage.txt. Optional: without it no artifacts.
+extraEnv:
+  - name: AZURE_STORAGE_KEY
+    valueFrom:
+      secretKeyRef: { name: cmf-azure-storage, key: account-key, optional: true }
+# WORKAROUND (customer-code connectors, doc/artifacts.md). Azure filesystem plugin for the artifact storage: CMF 2.5.1's bundled azure-fs-hadoop plugin lacks jackson-core
+# (every abfs:// access fails with NoClassDefFoundError com/fasterxml/jackson/core/JsonParseException). The init
+# container copies the working plugin of the pool's Flink image (same image as computePool.image in helm/values.yaml,
+# already on the node) to extraPluginsDir/azure-fs-hadoop, which replaces the bundled one (cmf.artifacts below).
+initContainers:
+  - name: azure-fs-plugin
+    image: confluentinc/cp-flink-sql:2.3-cmf2.5-cp2
+    command: [sh, -c, "mkdir -p /plugins/azure-fs-hadoop && cp /opt/flink/opt/flink-azure-fs-hadoop-*.jar /plugins/azure-fs-hadoop/"]
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { cpu: 500m, memory: 128Mi }
+    volumeMounts:
+      - { name: extra-plugins, mountPath: /plugins }
+mountedVolumes:
+  volumes:
+    - { name: extra-plugins, emptyDir: {} }
+  volumeMounts:
+    - { name: extra-plugins, mountPath: /opt/cmf/extra-plugins, readOnly: true }
 cmf:
+  # Artifact management (connector/format/UDF JARs) on Azure Blob (ADLS Gen2). Off here; local/minikube.sh deploy
+  # turns it on when azure-storage.txt exists, with
+  #   basePath: abfs://cmf@<account>.dfs.core.windows.net/artifacts
+  #   configuration: { fs.azure.account.key.<account>.dfs.core.windows.net: ${AZURE_STORAGE_KEY} }
+  # The chart then adds one compile worker pod (Flink 2.3 compiler, 3Gi): statements that use artifacts compile
+  # there. See doc/artifacts.md.
+  artifacts:
+    enabled: false
+    extraPluginsDir: /opt/cmf/extra-plugins # azure-fs-hadoop from the init container above
   telemetry:
     enabled: false # no daily usage reporting to Confluent (on by default since CMF 2.5)
   sql:
@@ -20,6 +53,19 @@ cmf:
     # (datagen, ...), views, UDFs, models; statements need a catalog and there is no Kafka.
     environmentCatalog:
       enabled: true
+    # WORKAROUND (customer-code parquet format, doc/artifacts.md). Classes compiled SQL may load from CMF's classpath. The chart default (first 7 entries; setting the list replaces
+    # it) plus the JDK's XML API, which Hadoop's Configuration needs when the parquet format artifact is planned for a
+    # read (NoClassDefFoundError org/w3c/dom/Node otherwise). JDK classes cannot be shaded into the artifact.
+    classAllowlist:
+      - 'java\..*'
+      - 'javax\..*'
+      - 'jdk\.internal\..*'
+      - 'org\.apache\.flink\..*'
+      - 'io\.confluent\.flink\..*'
+      - 'org\.slf4j\..*'
+      - 'org\.apache\.kafka\..*'
+      - 'org\.w3c\.dom\..*'
+      - 'org\.xml\.sax\..*'
   # SQL compiler containers in the CMF pod, one per Flink line. Only Flink 2.3 is used, so only its
   # compiler is kept (the default list also has 1.19, 2Gi each).
   statementService:

@@ -1,0 +1,91 @@
+# Values of the sql-shared chart: the shared SQL gateway as Confluent for Kubernetes (CFK) custom resources.
+# CFK (control-plane/confluent-for-kubernetes.yaml, enableCMFDay2Ops + enableFlinkSQL) reconciles them against the
+# CMF REST API: it creates, updates and deletes the matching CMF resources. Install into the namespace CFK watches,
+# which is also the namespace of the Flink pods:
+#   helm upgrade --install sql-shared helm -n confluent-sql-shared -f helm/secrets.yaml
+# Details: doc/helm-chart.md
+
+# CMFRestClass: how CFK reaches the CMF REST API
+cmfRestClass:
+  create: true
+  name: cmf # referenced by every CR of this chart (also when create=false)
+  endpoint: http://cmf-service.confluent-control-plane.svc.cluster.local:80
+  authentication: {} # spec.cmfRest.authentication, e.g. { type: mtls, sslClientAuthentication: true }; {} = none
+  tls: {} # spec.cmfRest.tls, e.g. { secretRef: cmf-day2-tls }
+
+# FlinkEnvironment = CMF Environment. Statements use the environment catalog _env_<name>, database "default".
+environment:
+  name: catalog
+  kubernetesNamespace: "" # namespace of the Flink pods; "" = release namespace
+
+# Tolerations and nodeSelector of the session cluster pods (JobManager, TaskManagers). The Confluent nodes carry the
+# taint hugoboss.com/confluent-enabled=true (doc/control-plane.md#node-taint).
+tolerations:
+  - key: hugoboss.com/confluent-enabled
+    operator: Equal
+    value: "true" # no effect: tolerates every effect of this taint
+nodeSelector: {}
+
+# FlinkComputePool = CMF ComputePool: one long-running Flink session cluster for all statements
+computePool:
+  name: shared
+  type: SHARED # immutable; DEDICATED would start a cluster per statement
+  state: RUNNING # SUSPENDED stops the session cluster
+  flinkVersion: v2_3
+  image: confluentinc/cp-flink-sql:2.3-cmf2.5-cp2 # must match the CMF line: <flink>-cmf<cmf>-cp<n>
+  # No checkpointing on the pool: there is no durable checkpoint storage. Streaming statements that need it set
+  # execution.checkpointing.interval (and a checkpoint dir) in their own properties. Values are sent as strings.
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: "6"
+  # Prewarm: TaskManagers kept running while the pool is idle, so a query never waits ~10 s for a TaskManager pod.
+  # Sets slotmanager.number-of-slots.min = taskManagers x taskmanager.numberOfTaskSlots (unless set explicitly in
+  # flinkConfiguration). 0 = start TaskManagers on demand and release them after resourcemanager.taskmanager-timeout.
+  prewarm:
+    taskManagers: 1
+  jobManager:
+    resource: { cpu: 2, memory: 1024m } # 0.5 CPU throttled job submission (~20 s per statement with artifact JARs)
+  taskManager:
+    resource: { cpu: 1.5, memory: 2048m }
+  podTemplate: {} # extra pod template; tolerations and nodeSelector above are merged into its spec
+  # WORKAROUND (customer-code filesystem connector, doc/artifacts.md). JARs added to /opt/flink/lib of the session cluster (init containers copy the image's lib and download these from
+  # Maven Central with downloadImage). Needed for the filesystem connector: the CP image lacks it,
+  # and a CMF connector artifact alone fails at runtime (flink-csv in lib implements its interfaces, parent-first).
+  # The CMF artifacts flink-connector-files.jar / flink-csv.jar are still needed to compile (doc/artifacts.md).
+  libJars:
+    - https://repo1.maven.org/maven2/org/apache/flink/flink-connector-files/2.3.0/flink-connector-files-2.3.0.jar
+  downloadImage: curlimages/curl:8.11.1 # init container download-jars (libJars)
+
+# Azure storage account (ADLS Gen2) of CMF's artifact storage (control-plane/cmf.yaml) and of filesystem tables
+# (abfs://<container>@<accountName>.dfs.core.windows.net/...). With both set, the pool gets
+# fs.azure.account.key.<accountName>.dfs.core.windows.net, so the session cluster can download connector artifacts
+# and read/write the files. The key ends up in the FlinkComputePool, CMF and the Flink ConfigMap (not in git):
+# local/minikube.sh deploy fills both from the git-ignored azure-storage.txt. See doc/artifacts.md.
+azureStorage:
+  accountName: ""
+  accountKey: ""
+
+# Confluent Cloud: FlinkKafkaCatalog (Schema Registry) and FlinkKafkaDatabase (Kafka cluster), plus a FlinkSecret
+# (synced from a Kubernetes Secret) and a FlinkEnvironmentSecretMapping per credential
+confluentCloud:
+  enabled: true
+  catalog:
+    name: cloud
+    schemaRegistryUrl: https://psrc-4kk0p.westeurope.azure.confluent.cloud
+  database:
+    name: kafka
+    bootstrapServers: pkc-57q33g.westeurope.azure.confluent.cloud:9092 # host of the cluster endpoint, port 9092
+    ddlEnvironments: [] # environments allowed to CREATE/ALTER/DROP TABLE; [] = [environment.name]
+  # API keys. Never commit them: put them into the git-ignored helm/secrets.yaml (format helm/secrets.example.yaml).
+  # Name = CMF Secret, FlinkSecret, secret mapping and connectionSecretId. existingSecret: a Kubernetes Secret in
+  # the release namespace that already holds the CMF secret data (keys as in templates/confluent-cloud.yaml);
+  # then apiKey/apiSecret are not used.
+  kafka:
+    secretName: cc-kafka
+    existingSecret: ""
+    apiKey: ""
+    apiSecret: ""
+  schemaRegistry:
+    secretName: cc-schema-registry
+    existingSecret: ""
+    apiKey: ""
+    apiSecret: ""

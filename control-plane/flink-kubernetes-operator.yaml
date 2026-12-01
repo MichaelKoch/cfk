@@ -3,6 +3,15 @@
 # Watches only the shared SQL namespace; creates the "flink" service account there. Webhook needs cert-manager.
 watchNamespaces:
   - confluent-sql-shared
+# Replaces the chart's default overrides (metrics lines kept). CMF reads a statement's phase from the status the
+# operator writes into the FlinkSessionJob, so the reconcile interval bounds how long a query waits before
+# CMF reports RUNNING/COMPLETED and serves results (chart default 15 s: ~10 s idle per query). See doc/control-plane.md.
+defaultConfiguration:
+  flink-conf.yaml: |+
+    kubernetes.operator.metrics.reporter.slf4j.factory.class: org.apache.flink.metrics.slf4j.Slf4jReporterFactory
+    kubernetes.operator.metrics.reporter.slf4j.interval: 5 MINUTE
+    kubernetes.operator.reconcile.interval: 5 s
+    kubernetes.operator.observer.progress-check.interval: 5 s
 operatorPod:
   tolerations:
     - key: hugoboss.com/confluent-enabled # taint of the nodes for Confluent (set by the Kubernetes admins)

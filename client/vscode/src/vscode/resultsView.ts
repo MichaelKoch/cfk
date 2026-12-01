@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { toCsv, toJson } from '../core/export';
 import type { Logger } from '../core/logger';
 import { parseWebviewMessage, type WebviewToExtension } from '../core/webviewProtocol';
-import type { ResultsService } from './results';
+import type { ResultRecord, ResultsService } from './results';
 
 export const RESULTS_VIEW_ID = 'flinkSql.results';
 
@@ -74,97 +74,16 @@ export class ResultsViewProvider implements vscode.WebviewViewProvider, vscode.D
   }
 
   private async handle(msg: WebviewToExtension): Promise<void> {
-    const r = this.results.selected();
-    switch (msg.type) {
-      case 'ready':
-        break;
-      case 'selectResult':
-        this.results.select(msg.id);
-        break;
-      case 'page':
-        if (r) {
-          r.page = msg.page;
-        }
-        break;
-      case 'pageSize':
-        this.results.pageSize = msg.size;
-        break;
-      case 'setLimit':
-        this.results.maxRows = msg.limit;
-        await vscode.workspace.getConfiguration('flinkSql').update('results.maxRows', msg.limit, vscode.ConfigurationTarget.Global);
-        break;
-      case 'loadMore':
-        r?.stream?.loadMore();
-        break;
-      case 'pause':
-        await r?.stream?.pause();
-        break;
-      case 'resume':
-        r?.stream?.start();
-        break;
-      case 'cancel':
-        if (r) {
-          this.onCancel(r.id);
-        }
-        break;
-      case 'export':
-        if (r) {
-          await this.export(msg.format, r.id);
-        }
-        break;
+    if (msg.type === 'selectResult') {
+      this.results.select(msg.id);
+    } else {
+      await handleResultMessage(msg, this.results.selected(), this.results, this.onCancel);
     }
     this.post();
   }
 
-  /** Export runs in the extension from its own buffer; the webview never supplies data. */
-  async export(format: 'csv' | 'json', id: string): Promise<void> {
-    const r = this.results.get(id);
-    const snap = r?.stream?.snapshot();
-    if (!r || !snap || !r.stream) {
-      void vscode.window.showWarningMessage('Keine Ergebnisse zum Exportieren.');
-      return;
-    }
-    const uri = await vscode.window.showSaveDialog({
-      filters: format === 'csv' ? { CSV: ['csv'] } : { JSON: ['json'] },
-      defaultUri: vscode.Uri.file(`flink-result-${r.id}.${format}`),
-    });
-    if (!uri) {
-      return;
-    }
-    const rows = r.stream.allRows();
-    const text = format === 'csv' ? toCsv(snap.columns, rows, snap.changelog) : toJson(snap.columns, rows, snap.changelog);
-    await vscode.workspace.fs.writeFile(uri, Buffer.from(text, 'utf8'));
-    void vscode.window.showInformationMessage(`${rows.length} Zeilen exportiert: ${uri.fsPath}`);
-  }
-
   private html(webview: vscode.Webview, media: vscode.Uri): string {
-    const nonce = randomBytes(16).toString('base64');
-    const css = webview.asWebviewUri(vscode.Uri.joinPath(media, 'results.css'));
-    const js = webview.asWebviewUri(vscode.Uri.joinPath(media, 'results.js'));
-    const csp = [
-      "default-src 'none'",
-      `style-src ${webview.cspSource}`,
-      `font-src ${webview.cspSource}`,
-      `img-src ${webview.cspSource} data:`,
-      `script-src 'nonce-${nonce}'`,
-      "connect-src 'none'",
-      "form-action 'none'",
-      "base-uri 'none'",
-    ].join('; ');
-    return `<!DOCTYPE html>
-<html lang="de">
-<head>
-<meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="${css.toString()}">
-<title>Flink SQL Ergebnisse</title>
-</head>
-<body>
-<div id="app" aria-live="polite"></div>
-<script nonce="${nonce}" src="${js.toString()}"></script>
-</body>
-</html>`;
+    return resultsHtml(webview, media, 'Flink SQL Ergebnisse', 'results');
   }
 
   dispose(): void {
@@ -175,4 +94,103 @@ export class ResultsViewProvider implements vscode.WebviewViewProvider, vscode.D
       s.dispose();
     }
   }
+}
+
+/**
+ * Handles a result-related webview message for one record (shared by the results panel and
+ * query panels). `selectResult` and `run` are view-specific and ignored here.
+ */
+export async function handleResultMessage(
+  msg: WebviewToExtension,
+  r: ResultRecord | undefined,
+  results: ResultsService,
+  onCancel: (id: string) => void,
+): Promise<void> {
+  switch (msg.type) {
+    case 'page':
+      if (r) {
+        r.page = msg.page;
+      }
+      break;
+    case 'pageSize':
+      results.pageSize = msg.size;
+      break;
+    case 'setLimit':
+      results.maxRows = msg.limit;
+      await vscode.workspace.getConfiguration('flinkSql').update('results.maxRows', msg.limit, vscode.ConfigurationTarget.Global);
+      break;
+    case 'loadMore':
+      r?.stream?.loadMore();
+      break;
+    case 'pause':
+      await r?.stream?.pause();
+      break;
+    case 'resume':
+      r?.stream?.start();
+      break;
+    case 'cancel':
+      if (r) {
+        onCancel(r.id);
+      }
+      break;
+    case 'export':
+      if (r) {
+        await exportResult(r, msg.format);
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+/** Export runs in the extension from its own buffer; the webview never supplies data. */
+export async function exportResult(r: ResultRecord, format: 'csv' | 'json'): Promise<void> {
+  const snap = r.stream?.snapshot();
+  if (!snap || !r.stream) {
+    void vscode.window.showWarningMessage('Keine Ergebnisse zum Exportieren.');
+    return;
+  }
+  const uri = await vscode.window.showSaveDialog({
+    filters: format === 'csv' ? { CSV: ['csv'] } : { JSON: ['json'] },
+    defaultUri: vscode.Uri.file(`flink-result-${r.id}.${format}`),
+  });
+  if (!uri) {
+    return;
+  }
+  const rows = r.stream.allRows();
+  const text = format === 'csv' ? toCsv(snap.columns, rows, snap.changelog) : toJson(snap.columns, rows, snap.changelog);
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(text, 'utf8'));
+  void vscode.window.showInformationMessage(`${rows.length} Zeilen exportiert: ${uri.fsPath}`);
+}
+
+/** Webview HTML for results.js. Strict CSP with nonce, no network access, local resources only. */
+export function resultsHtml(webview: vscode.Webview, media: vscode.Uri, title: string, mode: 'results' | 'query'): string {
+  const nonce = randomBytes(16).toString('base64');
+  const css = webview.asWebviewUri(vscode.Uri.joinPath(media, 'results.css'));
+  const js = webview.asWebviewUri(vscode.Uri.joinPath(media, 'results.js'));
+  const csp = [
+    "default-src 'none'",
+    `style-src ${webview.cspSource}`,
+    `font-src ${webview.cspSource}`,
+    `img-src ${webview.cspSource} data:`,
+    `script-src 'nonce-${nonce}'`,
+    "connect-src 'none'",
+    "form-action 'none'",
+    "base-uri 'none'",
+  ].join('; ');
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  return `<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="${css.toString()}">
+<title>${esc(title)}</title>
+</head>
+<body data-mode="${mode}">
+<div id="app" aria-live="polite"></div>
+<script nonce="${nonce}" src="${js.toString()}"></script>
+</body>
+</html>`;
 }

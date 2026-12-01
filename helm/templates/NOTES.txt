@@ -1,0 +1,11 @@
+CFK reconciles the shared SQL gateway against CMF ({{ .Values.cmfRestClass.endpoint }}):
+  environment  {{ .Values.environment.name }} (Flink pods in namespace {{ include "sql-shared.namespace" . }})
+  compute pool {{ .Values.computePool.name }} ({{ .Values.computePool.type }}, {{ .Values.computePool.flinkVersion }}, state {{ .Values.computePool.state }})
+{{- if .Values.confluentCloud.enabled }}
+  catalog      {{ .Values.confluentCloud.catalog.name }}.{{ .Values.confluentCloud.database.name }} (Confluent Cloud)
+{{- end }}
+
+Sync state:   kubectl -n {{ .Release.Namespace }} get cmfrestclass,flinkenvironment,flinkcomputepool,flinksecret,flinkenvironmentsecretmapping,flinkkafkacatalog,flinkkafkadatabase
+Pool phase:   kubectl -n {{ .Release.Namespace }} get flinkcomputepool {{ .Values.computePool.name }} -o jsonpath='{.status.phase}'
+Statements:   POST {{ .Values.cmfRestClass.endpoint }}/cmf/api/v1/environments/{{ .Values.environment.name }}/statements
+              with spec.computePoolName "{{ .Values.computePool.name }}" (doc/sql-gateway.md)

@@ -1,0 +1,76 @@
+{{- $cc := .Values.confluentCloud -}}
+{{- if $cc.enabled }}
+{{- $env := .Values.environment.name -}}
+{{- $k := $cc.kafka -}}
+{{- $sr := $cc.schemaRegistry -}}
+{{- if not $k.existingSecret }}
+# CMF secret data of the Kafka cluster API key; a FlinkSecret syncs all keys of this Secret to CMF
+apiVersion: v1
+kind: Secret
+{{ include "sql-shared.metadata" (dict "root" . "name" $k.secretName) }}
+type: Opaque
+stringData:
+  security.protocol: SASL_SSL
+  sasl.mechanism: PLAIN
+  sasl.jaas.config: {{ printf "org.apache.kafka.common.security.plain.PlainLoginModule required username=%q password=%q;" $k.apiKey $k.apiSecret | quote }}
+---
+{{- end }}
+{{- if not $sr.existingSecret }}
+# CMF secret data of the Schema Registry API key
+apiVersion: v1
+kind: Secret
+{{ include "sql-shared.metadata" (dict "root" . "name" $sr.secretName) }}
+type: Opaque
+stringData:
+  basic.auth.credentials.source: USER_INFO
+  basic.auth.user.info: {{ printf "%s:%s" $sr.apiKey $sr.apiSecret | quote }}
+---
+{{- end }}
+{{- range list $k $sr }}
+# CMF Secret {{ .secretName }} (synced from the Kubernetes Secret) and its mapping into the environment: the
+# mapping name is the connectionSecretId of the catalog/database
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkSecret
+{{ include "sql-shared.metadata" (dict "root" $ "name" .secretName) }}
+spec:
+  secretRef: {{ .existingSecret | default .secretName }}
+  {{- include "sql-shared.cmfRestClassRef" $ | nindent 2 }}
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkEnvironmentSecretMapping
+{{ include "sql-shared.metadata" (dict "root" $ "name" .secretName) }}
+spec:
+  flinkEnvironment: {{ $env }}
+  secretRef:
+    name: {{ .secretName }}
+  {{- include "sql-shared.cmfRestClassRef" $ | nindent 2 }}
+---
+{{- end }}
+# Kafka catalog on Confluent Cloud Schema Registry
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkKafkaCatalog
+{{ include "sql-shared.metadata" (dict "root" . "name" $cc.catalog.name) }}
+spec:
+  flinkEnvironment: {{ $env }}
+  srInstance:
+    connectionConfig:
+      schema.registry.url: {{ $cc.catalog.schemaRegistryUrl }}
+    connectionSecretId: {{ $sr.secretName }}
+  {{- include "sql-shared.cmfRestClassRef" . | nindent 2 }}
+---
+# Kafka database in the catalog: the Confluent Cloud Kafka cluster; a table is a topic plus its subjects
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkKafkaDatabase
+{{ include "sql-shared.metadata" (dict "root" . "name" $cc.database.name) }}
+spec:
+  flinkEnvironment: {{ $env }}
+  catalogRef:
+    name: {{ $cc.catalog.name }}
+  kafkaCluster:
+    connectionConfig:
+      bootstrap.servers: {{ $cc.database.bootstrapServers }}
+  connectionSecretRef: # secret mapping name, becomes kafkaCluster.connectionSecretId in CMF
+    name: {{ $k.secretName }}
+  ddlEnvironments: {{ $cc.database.ddlEnvironments | default (list $env) | toJson }}
+  {{- include "sql-shared.cmfRestClassRef" . | nindent 2 }}
+{{- end }}

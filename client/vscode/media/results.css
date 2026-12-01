@@ -56,6 +56,36 @@ body {
 }
 #app { display: flex; flex-direction: column; height: 100vh; }
 
+/* Query panel: SQL editor above the results */
+body[data-mode='query'] { display: flex; flex-direction: column; height: 100vh; }
+body[data-mode='query'] #app { flex: 1; min-height: 0; height: auto; border-top: 1px solid var(--line); }
+.editor { display: flex; flex-direction: column; flex: none; background: var(--bg-elev); }
+.editor-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.editor-bar .hint { color: var(--muted); }
+.editor-bar .spacer { flex: 1; }
+.editor-bar .src { color: var(--muted); }
+textarea.sql {
+  display: block;
+  width: 100%;
+  height: 160px;
+  min-height: 60px;
+  max-height: 70vh;
+  resize: vertical;
+  margin: 0;
+  padding: 8px 10px;
+  border: none;
+  border-top: 1px solid var(--line);
+  outline: none;
+  background: var(--vscode-editor-background, var(--bg));
+  color: var(--vscode-editor-foreground, var(--text));
+  font-family: var(--mono);
+  font-size: var(--vscode-editor-font-size, 13px);
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+}
+textarea.sql:focus { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -1px; }
+
 /* Tabs row */
 .tabs {
   display: flex;

@@ -1,64 +1,47 @@
 # cfk
 
-Set up and operate Confluent Platform on Kubernetes using Confluent for Kubernetes (CFK).
+Flink SQL with **Confluent Manager for Apache Flink (CMF) 2.5.1** on Kubernetes (minikube): one shared Flink 2.3 session cluster, SQL statements through the CMF REST API, the CMF resources defined as Confluent for Kubernetes (CFK) custom resources.
 
-## Goal
+| Tables | Where | Confluent support | Docs |
+|---|---|---|---|
+| Kafka + Schema Registry | Confluent Cloud, catalog `cloud`.`kafka` | ✅ built in | [doc/sql-gateway.md](doc/sql-gateway.md) |
+| `filesystem`: `csv`, `json`, `parquet` | Azure Blob (`abfs://`), environment catalog `_env_catalog` | ⚠️ customer code (open-source connector as CMF artifact, 3 CMF workarounds) | [doc/artifacts.md](doc/artifacts.md) |
+| `jdbc` | existing PostgreSQL, `_env_catalog` (no JDBC catalog in CMF: [gap](doc/catalogs.md)) | ⚠️ customer code | [doc/artifacts.md](doc/artifacts.md) |
 
-This repository sets up a shared Flink SQL gateway with Confluent Platform for Apache Flink on Kubernetes (minikube): the CP Flink Kubernetes Operator and Confluent Manager for Apache Flink (CMF), with SQL statements submitted through the CMF REST API.
+Built into CMF 2.5.1 SQL: connectors `kafka`, `upsert-kafka`, `datagen`, `faker`, `print`, `blackhole`; formats `avro-registry`, `json-registry`, `proto-registry` (+ Debezium variants), `raw`; models `openai`, `triton`.
 
-It covers:
-
-- **Setup:** deploying the CP Flink Kubernetes Operator and CMF, and a shared Flink SQL gateway (CMF Environment + SHARED compute pool).
-- **Operations:** running and testing Flink SQL through the CMF REST API.
-
-## Getting started
-
-### Prerequisites
-
-- Docker Engine, `minikube`, `kubectl`, Helm 3, `jq` and `curl`
-- A Docker host with at least 6 CPUs, 16 GiB RAM and 20 GB free disk, plus internet access (Docker Hub, `packages.confluent.io`, GitHub)
-
-Versions, install links and sizing: [doc/local-cluster.md#prerequisites](doc/local-cluster.md#prerequisites). `local/minikube.sh check` verifies them.
-
-### Layout
-
-Everything runs in the default minikube cluster (profile and context `minikube`, 6 CPU / 16 GiB):
-
-| Namespace | Defined by | Content |
-|---|---|---|
-| `confluent-control-plane` | [control-plane/](control-plane) values for Confluent's Helm charts | CP Flink Kubernetes Operator, Confluent Manager for Apache Flink (CMF; REST and web UI on NodePort 30080) |
-| `confluent-sql-shared` | [sql-shared/](sql-shared) CMF resources, applied via the CMF REST API | Shared SQL gateway: CMF Environment + SHARED compute pool = one Flink 2.3 session cluster for all SQL statements; Kafka catalog `cloud`.`kafka` on Confluent Cloud |
-
-Confluent Cloud: the API keys for the Kafka cluster and Schema Registry go into `sql-shared/secrets.yaml` (git-ignored; copy `sql-shared/secrets.example.yaml`), the endpoints into `sql-shared/kafka-catalog.yaml` and `kafka-database.yaml`.
-
-### Installation
+## Quick start
 
 ```bash
-local/minikube.sh check    # prerequisites
-local/minikube.sh all      # minikube + control plane + shared SQL gateway + e2e test
-local/minikube.sh use      # make minikube the current kubectl context
+cp helm/secrets.example.yaml helm/secrets.yaml   # Confluent Cloud API keys (git-ignored); optional
+echo '<Azure connection string>' > azure-storage.txt   # Azure Blob for artifacts and files (git-ignored); optional
+local/minikube.sh check   # prerequisites
+local/minikube.sh all     # minikube + CMF + CFK + chart + artifacts + e2e test
 ```
 
-`all` is `up` (creates or starts minikube, `local-path` storage, cert-manager) + `deploy` + `test`; each step also runs alone. `delete` removes everything but minikube.
+SQL: `POST http://<minikube ip>:30080/cmf/api/v1/environments/catalog/statements` (pool `shared`), the CMF web UI on the same port, or the [VS Code extension](doc/vscode-extension.md).
 
-### Usage
+## Layout
 
-```bash
-local/minikube.sh status   # pods, CMF environments, pools, statements
-# SQL: POST statements to http://<node-ip>:30080/cmf/api/v1/environments/confluent-sql-shared/statements
-#      (pool "shared"; tables in catalog cloud, database kafka = Confluent Cloud), see doc/sql-gateway.md
-```
+| Path | Content |
+|---|---|
+| [control-plane/](control-plane) | Values for Confluent's charts: CP Flink Kubernetes Operator, CMF, CFK (namespace `confluent-control-plane`) |
+| [helm/](helm) | Chart `sql-shared`: CMF Environment `catalog`, SHARED pool `shared`, Confluent Cloud catalog, as CFK resources (namespace `confluent-sql-shared`) |
+| [local/](local) | `minikube.sh` (check, up, deploy, test, status, delete), `merge-jars.py` (merged artifacts) |
+| [tests/cmf-rest-e2e/](tests/cmf-rest-e2e) | End-to-end test through the CMF REST API |
+| [client/vscode/](client/vscode) | VS Code extension for Flink SQL |
 
-Details: [architecture](doc/architecture.md), [minikube setup](doc/local-cluster.md), [control plane](doc/control-plane.md), [shared SQL gateway](doc/sql-gateway.md), [VS Code extension](doc/vscode-extension.md) ([CMF SQL API](doc/cmf-rest-sql-api.md)), [images and versions](doc/images.md).
+## Requirement: CFK Flink and CMF Day-2 operations
 
-## Development
+CFK syncs the chart's resources to CMF only with its Flink/CMF Day-2 and Flink SQL controllers on (CFK 3.3.0+, here 3.4.1):
 
-See [AGENTS.md](AGENTS.md) for build, test, and lint commands and the coding conventions used in this repository.
+- **Helm** ([control-plane/confluent-for-kubernetes.yaml](control-plane/confluent-for-kubernetes.yaml)): `enableCMFDay2Ops: true` (default), `enableFlinkSQL: true` (off by default), `namespaceList: [confluent-sql-shared]`.
+- **OperatorHub (OLM):** set `ENABLE_CMF_DAY2_OPS=true` in the Subscription's `spec.config.env`.
 
-## Contributing
+Check: `kubectl -n confluent-sql-shared get flinkenvironment,flinkcomputepool` shows `CMFSYNC.STATUS Created`.
 
-<!-- How to propose changes, branch naming, review process. -->
+## Docs
 
-## License
+[architecture](doc/architecture.md) · [minikube setup](doc/local-cluster.md) · [control plane](doc/control-plane.md) · [Helm chart](doc/helm-chart.md) · [SQL on CMF](doc/sql-gateway.md) · [artifacts: filesystem and JDBC](doc/artifacts.md) · [CMF vs. open-source Flink](doc/catalogs.md) · [CMF vs. OSS operator (briefing)](doc/cmf-vs-oss-operator.md) · [images](doc/images.md) · [VS Code extension](doc/vscode-extension.md) ([CMF SQL API](doc/cmf-rest-sql-api.md))
 
-<!-- License information. -->
+Development: [AGENTS.md](AGENTS.md).

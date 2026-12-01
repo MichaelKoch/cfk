@@ -5,7 +5,7 @@
 | Backend type | Server | Tested against |
 |---|---|---|
 | `cmf-rest-sql` | Confluent Manager for Apache Flink, Statements API `/cmf/api/v1` ([CMF endpoints](cmf-rest-sql-api.md)) | CMF 2.5.1 (local cluster, recorded fixtures, live end-to-end run) |
-| `flink-sql-gateway` | Apache Flink SQL Gateway REST API v1–v4 | Mock gateway built from Flink's OpenAPI specs and serializers (no live gateway yet) |
+| `flink-sql-gateway` | Apache Flink SQL Gateway REST API v1–v4 | Mock gateway built from Flink's OpenAPI specs and serializers; for a self-run gateway (not part of this setup), not tested live |
 
 The UI is German and follows the Flink SQL Studio prototype: sidebar **Flink SQL** with *Verbindungen*, *Katalog*, *Laufende Jobs*; results panel *Ergebnisse / Ausgabe / Abfrageplan* at the bottom.
 
@@ -25,6 +25,7 @@ Node.js 22+ and npm, VS Code 1.100+. Only the extension needs these; the cluster
 | Flink SQL: Execute Selection | Only the selection |
 | Flink SQL: Cancel Operation | Explicit cancel on the server (CMF: `spec.stopped`, Gateway: `/cancel`); also the *Abbrechen* button and the progress notification's cancel |
 | Flink SQL: Explain Statement | Prefixes `EXPLAIN`; plan in *Abfrageplan*. Disabled on CMF (see limitations) |
+| Flink SQL: Query Table (SELECT *) | Double-click a table in *Katalog* (or its ▶ / context menu): opens a query tab for that table (SQL editor on top, results below) with `SELECT * FROM \`catalog\`.\`database\`.\`table\` LIMIT 100;` in the editor. Nothing runs until you click *Ausführen* or press Ctrl/Cmd+Enter (selection only, if any). One tab per table, bound to the connection it was opened on; a new run or closing the tab cancels a still running query |
 | Flink SQL: Refresh Catalog | Catalog and job views |
 | Flink SQL: Open Query Results | Pick one of the last 20 results |
 | Flink SQL: Remove Connection | Removes settings entry and its secrets |
@@ -120,4 +121,4 @@ npm run compile     # out/
 npm run typecheck && npm run lint && npm test
 ```
 
-Open `client/vscode` in VS Code and press F5 to start an Extension Development Host. For the local cluster: *Add Connection* → backend CMF REST SQL, `http://<minikube ip>:30080`, environment `confluent-sql-shared`, pool `shared`, catalog `_env_confluent-sql-shared`, database `default`.
+Press F5 in the repo root (launch config *Flink SQL extension (watch)* in [.vscode/launch.json](../.vscode/launch.json)): it starts `npm run watch` in `client/vscode` as a background task (`tsc -watch`, errors in *Problems*) and an Extension Development Host. After a save, *Developer: Reload Window* in the host picks up the change. Opening `client/vscode` itself and pressing F5 also works (one-off compile). For the local cluster: *Add Connection* → backend CMF REST SQL, `http://<minikube ip>:30080`, environment `catalog`, pool `shared`, catalog `_env_catalog`, database `default`.

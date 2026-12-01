@@ -4,53 +4,41 @@ Everything runs in the **default minikube cluster** (profile and context `miniku
 
 ```
 minikube (6 CPU / 16 GiB)
-├── confluent-control-plane   CP Flink Kubernetes Operator + CMF (upstream charts)   control-plane/*.yaml
-└── confluent-sql-shared      shared SQL gateway: CMF Environment + SHARED pool       sql-shared/*.yaml (CMF REST)
+├── confluent-control-plane   Flink operator + CMF (+ compile worker) + CFK   control-plane/*.yaml
+└── confluent-sql-shared      CMF Environment + SHARED pool (CFK resources)   helm/
+external: Confluent Cloud (helm/secrets.yaml), Azure Blob (azure-storage.txt)
 ```
-
-## Node
-
-| Setting | Value |
-|---|---|
-| Profile / context | `minikube`; the script and tests pin it with `--context`, the current context is not changed (`use` switches it) |
-| Existing cluster | used as is (`up` starts it if stopped); `delete` removes only this repo's releases and namespaces, never the cluster |
-| New cluster | docker / containerd / Kubernetes v1.37.0 (`K8S_VERSION`), 1 node, container **6 CPU / 16 GiB** (`CPUS`, `MEMORY_MB`), no swap |
-| Container limits | minikube v1.39's docker driver drops `--cpus` on cgroup v2 hosts (WSL 2) and allows 2× memory as swap, so `up` runs `docker update --cpus 6 --cpuset-cpus 0-5 --memory 16g --memory-swap 16g` |
-| Reported size | kubelet reads capacity from `/sys/devices/system/cpu/online` and `MemTotal` in `/proc/meminfo`, which show the host in a container. `up` installs `node-size.service` in the node: before kubelet starts it bind-mounts container-sized copies. Capacity **6 CPU / 16 GiB**, allocatable **5.5 CPU / 15 GiB** (kubelet `system-reserved` 0.5 CPU / 1 GiB). Survives `minikube stop`/`start`; pods keep their own `/proc` and `/sys` |
-| Check | `check` and `up` print container limits, capacity and allocatable (`node:` line); they fail if allocatable exceeds the container and warn on host-sized capacity or swap |
-| Storage / cert-manager | `local-path` (addon `storage-provisioner-rancher`), cert-manager v1.21.2 (Flink operator webhook) |
 
 ## Prerequisites
 
-`local/minikube.sh check` verifies these (`up` and `all` run it first).
+`local/minikube.sh check` verifies them.
 
-| Dependency | Tested | Needed for |
+| Dependency | Tested | Notes |
 |---|---|---|
-| [Docker Engine](https://docs.docker.com/engine/install/) | 29.4 (native in WSL 2 Debian) | minikube docker driver; `docker info` without sudo |
-| [minikube](https://minikube.sigs.k8s.io/docs/start/) | v1.39.0 | the cluster (Kubernetes v1.37) |
-| [kubectl](https://kubernetes.io/docs/tasks/tools/) | v1.36 | everything |
-| [Helm](https://helm.sh/docs/intro/install/) 3 | v3.20 | charts; `deploy` adds the repo `confluentinc` (`https://packages.confluent.io/helm`) if missing |
-| Confluent Cloud API keys | | Kafka cluster and Schema Registry keys in `sql-shared/secrets.yaml` (git-ignored, format `secrets.example.yaml`); without it no Kafka catalog |
-| `jq`, `curl` | jq 1.7, curl 8 | script and tests |
-| Host (Docker/WSL VM) | 16 CPUs / 32 GiB | at least the node: 6 CPUs / 16 GiB |
-| Disk | | 20 GB free under the Docker root (images about 5 GB in the node) |
-| Network | | Docker Hub, `packages.confluent.io`, GitHub (cert-manager manifest); Confluent Cloud (Kafka 9092, Schema Registry 443) from CMF and the Flink pods |
+| Docker Engine | 29.4 (WSL 2) | `docker info` without sudo |
+| minikube, kubectl, Helm 3 | v1.39.0, v1.36, v3.20 | `deploy` adds the Helm repo `confluentinc` |
+| `jq`, `curl`, `python3` | 1.7, 8, 3.8+ | `python3` for `merge-jars.py` |
+| Host | 16 CPUs / 32 GiB, 20 GB disk | at least the node: 6 CPUs / 16 GiB |
+| Network | | Docker Hub, `packages.confluent.io`, GitHub, Maven Central; Confluent Cloud (9092, 443), Azure Blob from CMF and the Flink pods |
+| Optional | | `helm/secrets.yaml` (Confluent Cloud keys), `azure-storage.txt` (Azure connection string) |
 
-## Use
+## Commands
 
 ```bash
-local/minikube.sh check                  # prerequisites and node size
-local/minikube.sh all                    # up + deploy + test
-local/minikube.sh up | deploy | test     # single steps
-local/minikube.sh status                 # pods, CMF environments, pools, statements; web UI http://<node-ip>:30080/
-local/minikube.sh use | stop | delete    # kubectl context | stop minikube | remove everything but minikube
+local/minikube.sh check | up | deploy | test | all | status | use | stop | delete
 ```
 
-- `up`: creates or starts minikube, `local-path` storage, cert-manager.
-- `deploy`: namespaces, operator and CMF ([control-plane.md](control-plane.md)), then the CMF resources of the [shared SQL gateway](sql-gateway.md) incl. the Confluent Cloud secrets, catalog and database; waits until the pool is `RUNNING`. Idempotent: rerun after changing a values file or a CMF resource.
-- `test`: [tests/cmf-rest-e2e](sql-gateway.md#end-to-end-test).
-- `delete`: statements and pool through CMF, then CMF and the operator, then both namespaces (incl. the CMF database). minikube, cert-manager and the CRDs stay.
+| Command | Does |
+|---|---|
+| `up` | Creates or starts minikube (docker, containerd, Kubernetes v1.37.0, 6 CPU / 16 GiB, no swap), `local-path` storage, cert-manager v1.21.2 |
+| `deploy` | Flink operator, CMF, CFK ([control-plane.md](control-plane.md)), chart ([helm-chart.md](helm-chart.md)); waits for CFK sync and pool `RUNNING`; uploads missing artifacts ([artifacts.md](artifacts.md)). Idempotent |
+| `test` | [tests/cmf-rest-e2e](sql-gateway.md#end-to-end-test) |
+| `all` | `up` + `deploy` + `test` |
+| `delete` | Statements; tables, views and artifacts of `_env_<env>` (CMF refuses to delete a non-empty environment); chart resources (children first); CFK, CMF, operator, both namespaces; minikube stays |
 
-## Resources
+## Node
 
-At rest the control plane requests about 0.3 CPU / 2.3 GiB (CMF with its 1 GiB Flink 2.3 compiler, Flink operator) and the shared pool's JobManager 0.5 CPU / 1 GiB. While jobs run, the session cluster adds TaskManagers (1 CPU / 2 GiB, 4 slots each). NodePorts on the node IP work from Linux and WSL 2 with native Docker; with Docker Desktop use `kubectl port-forward`.
+- `up` sets the container's real limits (`docker update --cpus 6 --memory 16g --memory-swap 16g`; minikube's docker driver skips them on cgroup v2) and installs `node-size.service`, so kubelet reports 6 CPU / 16 GiB instead of the host. Allocatable: 5.5 CPU / 15 GiB (`system-reserved` 0.5 CPU / 1 GiB).
+- An existing cluster is used as is; `delete` never removes it. Scripts pin `--context minikube`.
+- At rest about 4.4 CPU / 8.6 GiB requested (node total incl. system pods 4.85 of 5.5 CPU): control plane 0.4 / 2.6 GiB, compile worker 0.5 / 3 GiB, JobManager 2 / 1 GiB, one TaskManager 1.5 / 2 GiB. A second TaskManager (1.5 CPU) does **not** fit: more than 6 parallel slots wait. JobManager 1 CPU would leave room for it.
+- NodePort 30080 works on the node IP with native Docker (Linux, WSL 2); with Docker Desktop use `kubectl port-forward`.

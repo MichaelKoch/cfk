@@ -1,0 +1,53 @@
+{{- include "sql-shared.validate" . -}}
+{{- $pool := .Values.computePool -}}
+{{- if .Values.cmfRestClass.create }}
+# How CFK reaches the CMF REST API (a CFK-only resource, not part of CMF). Kept on helm uninstall: CFK needs it
+# until it has deleted every other resource of the chart from CMF; delete it afterwards (doc/helm-chart.md).
+apiVersion: platform.confluent.io/v1beta1
+kind: CMFRestClass
+{{ include "sql-shared.metadata" (dict "root" . "name" .Values.cmfRestClass.name "annotations" (dict "helm.sh/resource-policy" "keep")) }}
+spec:
+  cmfRest:
+    endpoint: {{ .Values.cmfRestClass.endpoint }}
+    {{- with .Values.cmfRestClass.authentication }}
+    authentication: {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.cmfRestClass.tls }}
+    tls: {{- toYaml . | nindent 6 }}
+    {{- end }}
+---
+{{- end }}
+# CMF Environment: Flink pods run in kubernetesNamespace; catalog _env_<name>, database "default"
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkEnvironment
+{{ include "sql-shared.metadata" (dict "root" . "name" .Values.environment.name) }}
+spec:
+  kubernetesNamespace: {{ include "sql-shared.namespace" . }}
+  {{- include "sql-shared.cmfRestClassRef" . | nindent 2 }}
+---
+# CMF ComputePool: one long-running Flink session cluster that all statements of the environment share
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkComputePool
+{{ include "sql-shared.metadata" (dict "root" . "name" $pool.name) }}
+spec:
+  flinkEnvironment: {{ .Values.environment.name }}
+  type: {{ $pool.type }}
+  {{- if eq $pool.type "SHARED" }}
+  state: {{ $pool.state }}
+  {{- end }}
+  clusterSpec:
+    flinkVersion: {{ $pool.flinkVersion }}
+    image: {{ $pool.image }}
+    {{- with include "sql-shared.poolFlinkConfiguration" . | fromYaml }}
+    flinkConfiguration:
+      {{- range $k, $v := . }}
+      {{ $k }}: {{ $v | toString | quote }}
+      {{- end }}
+    {{- end }}
+    jobManager: {{- toYaml $pool.jobManager | nindent 6 }}
+    taskManager: {{- toYaml $pool.taskManager | nindent 6 }}
+    {{- $pt := include "sql-shared.poolPodTemplate" . }}
+    {{- if ne $pt "{}" }}
+    podTemplate: {{- $pt | nindent 6 }}
+    {{- end }}
+  {{- include "sql-shared.cmfRestClassRef" . | nindent 2 }}

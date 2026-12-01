@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
 # Shared Flink SQL gateway on the default minikube cluster (profile and context "minikube"):
 #
-#   confluent-control-plane   CP Flink Kubernetes Operator + CMF, Confluent's upstream Helm charts (control-plane/*.yaml)
-#   confluent-sql-shared      CMF Environment + SHARED ComputePool (sql-shared/*.yaml, applied via the CMF REST API):
-#                             one Flink 2.3 session cluster; SQL statements go to the CMF REST API (NodePort 30080)
+#   confluent-control-plane   CP Flink Kubernetes Operator, CMF and CFK (Flink/CMF Day-2 controllers only),
+#                             Confluent's upstream Helm charts (control-plane/*.yaml)
+#   confluent-sql-shared      helm/ chart: CFK custom resources for the CMF Environment, SHARED ComputePool and the
+#                             Confluent Cloud catalog; CFK syncs them to CMF. One Flink 2.3 session cluster; SQL
+#                             statements go to the CMF REST API (NodePort 30080). With azure-storage.txt: CMF artifacts
+#                             for filesystem (csv, json, parquet) and JDBC (Postgres) tables in _env_<env>
 #
 # All kubectl/helm calls pin the minikube context; the current context is not changed.
 #
 #   local/minikube.sh check    verify prerequisites: tools, docker, host CPU/memory/disk, node size vs. container limits
 #   local/minikube.sh up       check + create (6 CPU / 16 GiB) or start minikube, local-path storage, cert-manager
-#   local/minikube.sh deploy   install/upgrade operator and CMF, apply the CMF resources, wait for the shared pool
-#   local/minikube.sh test     e2e test: SQL through the CMF REST API on the shared pool
+#   local/minikube.sh deploy   install/upgrade operator, CMF, CFK and the helm/ chart, wait for the shared pool,
+#                              upload the CMF connector/format artifacts
+#   local/minikube.sh test     e2e test: SQL through the CMF REST API
 #   local/minikube.sh all      up + deploy + test (fresh machine: this is the only command needed)
 #   local/minikube.sh status   pods, CMF environments, pools and statements
 #   local/minikube.sh use      make minikube the current kubectl context
 #   local/minikube.sh stop     stop minikube (keeps data)
-#   local/minikube.sh delete   remove statements and pool, uninstall CMF and operator, delete both namespaces; minikube stays
+#   local/minikube.sh delete   remove statements, uninstall the chart (CFK deletes the CMF resources), CFK, CMF and the
+#                              operator, delete both namespaces; minikube stays
 #
+# Confluent Cloud API keys: helm/secrets.yaml (git-ignored, format helm/secrets.example.yaml); without it no Kafka catalog.
 # Overrides (env), for creating minikube: CPUS, MEMORY_MB, K8S_VERSION. Prerequisites: doc/local-cluster.md#prerequisites
 set -euo pipefail
 
@@ -28,20 +34,27 @@ RESERVED_MEMORY_MB=1024
 K8S_VERSION=${K8S_VERSION:-v1.37.0}
 CERT_MANAGER_VERSION=v1.21.2
 CONTROL_PLANE_NS=confluent-control-plane
-SQL_NS=confluent-sql-shared # also the CMF environment name
+SQL_NS=confluent-sql-shared # namespace of the helm/ chart and the Flink pods (CMF environment: environment.name)
 CONFLUENT_HELM_REPO=https://packages.confluent.io/helm
 FLINK_OPERATOR_CHART=1.161.2 # confluentinc/flink-kubernetes-operator = CP Flink Kubernetes Operator 1.16.1-cp2
 CMF_CHART=2.5.1              # confluentinc/confluent-manager-for-apache-flink = CMF 2.5.1
+CFK_CHART=0.2038.24          # confluentinc/confluent-for-kubernetes = CFK 3.4.1 (Flink SQL resources: 3.3.0+)
+SQL_RELEASE=sql-shared       # helm/ chart in SQL_NS
 CMF_NODEPORT=30080           # control-plane/cmf-nodeport.yaml
 MIN_FREE_DISK_GB=20
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+AZURE_STORAGE_FILE=$ROOT/azure-storage.txt # git-ignored Azure connection string: CMF artifacts on abfs:// (doc/artifacts.md)
+AZURE_CONTAINER=cmf          # blob container (ADLS Gen2 file system) of the artifacts
 kubectl() { command kubectl --context "$PROFILE" "$@"; }
 helm() { command helm --kube-context "$PROFILE" "$@"; }
 die() { echo "error: $*" >&2; exit 1; }
+TMP_DIR=$(mktemp -d) # generated values files with credentials; removed on exit
+chmod 700 "$TMP_DIR"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 # Host and API server up (a stale kubeconfig entry alone makes "minikube status" fail, so read the JSON)
 running() {
-  minikube -p "$PROFILE" status -o json 2>/dev/null |
+  { minikube -p "$PROFILE" status -o json 2>/dev/null || true; } | # non-zero exit also for a stale kubeconfig (pipefail)
     jq -e '(if type == "array" then .[0] else . end) | .Host == "Running" and .APIServer == "Running"' >/dev/null
 }
 
@@ -77,13 +90,15 @@ node_size() {
 # Prerequisites: tools on PATH, a reachable docker daemon, a host big enough for the node, free disk
 check() {
   local t missing=() host_cpus host_mem_mb free_gb
-  for t in docker minikube kubectl helm jq curl; do command -v "$t" >/dev/null || missing+=("$t"); done
+  for t in docker minikube kubectl helm jq curl python3; do command -v "$t" >/dev/null || missing+=("$t"); done
   ((${#missing[@]} == 0)) || die "missing tools: ${missing[*]} (see doc/local-cluster.md#prerequisites)"
   docker info >/dev/null 2>&1 || die "docker daemon not reachable: start it and make sure your user can run 'docker info' without sudo"
   [[ $(command helm version --template '{{.Version}}') == v3.* ]] || echo "warning: tested with Helm 3, found $(command helm version --short)"
   host_cpus=$(docker info -f '{{.NCPU}}')
   host_mem_mb=$(($(docker info -f '{{.MemTotal}}') / 1048576))
   free_gb=$(df -Pk "$(docker info -f '{{.DockerRootDir}}')" 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }' || true)
+  curl -sfI -o /dev/null --max-time 10 https://repo1.maven.org/maven2/ ||
+    echo "warning: Maven Central (repo1.maven.org) not reachable: deploy downloads connector JARs from there (pool lib, CMF artifacts)"
   ((${free_gb:-0} >= MIN_FREE_DISK_GB)) || echo "warning: ${free_gb:-unknown} GB free for docker, about $MIN_FREE_DISK_GB GB recommended"
   echo "ok: docker $(docker version -f '{{.Server.Version}}'), $(minikube version --short), kubectl $(command kubectl version --client -o json | jq -r .clientVersion.gitVersion), helm $(command helm version --template '{{.Version}}'), $(jq --version)"
   if running; then
@@ -157,50 +172,53 @@ cmf() {
   echo "${out%$'\n'*}"
 }
 
-# upsert <collection path> <name> <body file, - = stdin> [content type]: PUT if the resource exists, else POST
-upsert() {
-  local body=$3
-  if [[ $body == - ]]; then body=$(mktemp); cat >"$body"; fi
-  if curl -sf -o /dev/null "$(cmf_api)$1/$2"; then
-    cmf PUT "$1/$2" "$body" "${4:-}" >/dev/null && echo "updated ${1##*/}/$2"
-  else
-    cmf POST "$1" "$body" "${4:-}" >/dev/null && echo "created ${1##*/}/$2"
-  fi
-  [[ $3 != - ]] || rm -f "$body"
+# CFK custom resources of the helm/ chart (status columns: CFK state, CMF sync)
+SQL_CRS=cmfrestclass,flinkenvironment,flinkcomputepool,flinksecret,flinkenvironmentsecretmapping,flinkkafkacatalog,flinkkafkadatabase
+
+# CMF artifacts of the environment: open-source connector/format JARs for tables in _env_<env> (customer code, not
+# supported by Confluent; doc/artifacts.md).
+# <name> <sql-artifact-type> <sql-artifact-identifier> <Maven Central path>[,<path>...]: several paths are merged into
+# one JAR (local/merge-jars.py); CMF resolves an identifier to exactly one artifact, the JDBC connector of Flink 2.x is
+# split into core, dialect, driver and OpenLineage JARs, and Parquet needs Hadoop (shaded client JARs).
+MAVEN=https://repo1.maven.org/maven2
+CMF_ARTIFACTS=(
+  "flink-connector-files.jar connector filesystem org/apache/flink/flink-connector-files/2.3.0/flink-connector-files-2.3.0.jar"
+  "flink-csv.jar format csv org/apache/flink/flink-csv/2.3.0/flink-csv-2.3.0.jar"
+  "flink-json.jar format json org/apache/flink/flink-json/2.3.0/flink-json-2.3.0.jar"
+  "flink-parquet.jar format parquet org/apache/flink/flink-sql-parquet/2.3.0/flink-sql-parquet-2.3.0.jar,org/apache/hadoop/hadoop-client-api/3.3.6/hadoop-client-api-3.3.6.jar,org/apache/hadoop/hadoop-client-runtime/3.3.6/hadoop-client-runtime-3.3.6.jar"
+  "flink-connector-jdbc.jar connector jdbc org/apache/flink/flink-connector-jdbc-core/4.1.0-2.2/flink-connector-jdbc-core-4.1.0-2.2.jar,org/apache/flink/flink-connector-jdbc-postgres/4.1.0-2.2/flink-connector-jdbc-postgres-4.1.0-2.2.jar,org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar,io/openlineage/openlineage-sql-java/1.32.0/openlineage-sql-java-1.32.0.jar,io/openlineage/openlineage-java/1.32.0/openlineage-java-1.32.0.jar"
+)
+
+# maven_get <path> <file>: download from Maven Central, checked against its .sha1
+maven_get() {
+  curl -fsSL --retry 3 -o "$2" "$MAVEN/$1" || die "download $MAVEN/$1"
+  [[ $(sha1sum "$2" | cut -d' ' -f1) == "$(curl -fsSL --retry 3 "$MAVEN/$1.sha1" | cut -c1-40)" ]] || die "checksum mismatch: $MAVEN/$1"
 }
 
-# apply_docs <collection path> <file>: upsert every YAML document of a file (separated by ---) by its metadata.name
-apply_docs() {
-  local name
-  for name in $(awk '/^metadata:/ {m = 1; next} m && /^  name:/ {print $2; m = 0}' "$2"); do
-    awk -v n="  name: $name" 'BEGIN {RS = "---\n"} index($0, n) {printf "%s", $0}' "$2" | upsert "$1" "$name" -
+# Upload the missing CMF_ARTIFACTS to the environment, labeled so CMF resolves the connector/format identifier to them
+upload_artifacts() {
+  local env a name type id paths p parts
+  env=$(sql_env)
+  for a in "${CMF_ARTIFACTS[@]}"; do
+    read -r name type id paths <<<"$a"
+    if curl -sf -o /dev/null "$(cmf_api)/environments/$env/artifacts/$name"; then continue; fi
+    parts=()
+    for p in ${paths//,/ }; do maven_get "$p" "$TMP_DIR/${p##*/}"; parts+=("$TMP_DIR/${p##*/}"); done
+    if ((${#parts[@]} == 1)); then
+      cp "${parts[0]}" "$TMP_DIR/$name"
+    else
+      python3 -I "$ROOT/local/merge-jars.py" "$TMP_DIR/$name" "${parts[@]}" || die "merging $name failed"
+    fi
+    jq -n --arg n "$name" --arg t "$type" --arg i "$id" '{apiVersion: "cmf.confluent.io/v1", kind: "Artifact", spec: {},
+      metadata: {name: $n, labels: {"cmf.confluent.io/sql-artifact-type": $t, "cmf.confluent.io/sql-artifact-identifier": $i}}}' >"$TMP_DIR/$name.json"
+    curl -sf -X POST "$(cmf_api)/environments/$env/artifacts" -F "artifact=@$TMP_DIR/$name.json;type=application/json" \
+      -F "file=@$TMP_DIR/$name;filename=$name;type=application/java-archive" >/dev/null || die "upload of artifact $name to CMF failed"
+    echo "uploaded CMF artifact $name ($type $id, ${#parts[@]} JAR(s))"
   done
 }
 
-# Confluent Cloud catalog: CMF Secrets (sql-shared/secrets.yaml, git-ignored), the environment's secret mappings,
-# Kafka catalog "cloud" (Schema Registry) and database "kafka" (Kafka cluster)
-apply_confluent_cloud() {
-  local d=$ROOT/sql-shared
-  if [[ ! -f $d/secrets.yaml ]]; then
-    echo "no sql-shared/secrets.yaml (format: secrets.example.yaml): no Confluent Cloud catalog"
-    return 0
-  fi
-  apply_docs /secrets "$d/secrets.yaml"
-  apply_docs "/environments/$SQL_NS/secret-mappings" "$d/secret-mappings.yaml"
-  apply_docs /catalogs/kafka "$d/kafka-catalog.yaml"
-  apply_docs /catalogs/kafka/cloud/databases "$d/kafka-database.yaml"
-}
-
-# apply_pool <file>: create the compute pool, or update it if it exists (environments: POST creates or updates)
-apply_pool() {
-  local name
-  name=$(sed -n 's/^  name: *//p' "$1" | head -1)
-  if curl -sf -o /dev/null "$(cmf_api)/environments/$SQL_NS/compute-pools/$name"; then
-    cmf PUT "/environments/$SQL_NS/compute-pools/$name" "$1" >/dev/null && echo "updated compute pool $name"
-  else
-    cmf POST "/environments/$SQL_NS/compute-pools" "$1" >/dev/null && echo "created compute pool $name"
-  fi
-}
+# azure_value <field>: field of the Azure connection string in azure-storage.txt (AccountName, AccountKey, ...)
+azure_value() { tr ';' '\n' <"$AZURE_STORAGE_FILE" | sed -n "s/^$1=//p" | tr -d '\r\n'; }
 
 deploy() {
   running || die "minikube is not running: run 'local/minikube.sh up' first"
@@ -212,41 +230,80 @@ deploy() {
     command helm repo add confluentinc "$CONFLUENT_HELM_REPO" >/dev/null
   command helm repo update confluentinc >/dev/null
   helm upgrade --install cp-flink-kubernetes-operator confluentinc/flink-kubernetes-operator --version "$FLINK_OPERATOR_CHART" \
-    -n "$CONTROL_PLANE_NS" -f "$ROOT/control-plane/flink-kubernetes-operator.yaml" --wait --timeout 10m >/dev/null
+    -n "$CONTROL_PLANE_NS" -f "$ROOT/control-plane/flink-kubernetes-operator.yaml" --wait --timeout 10m \
+    --set-string operatorPod.annotations.config-sha="$(sha256sum "$ROOT/control-plane/flink-kubernetes-operator.yaml" | cut -c1-12)" \
+    >/dev/null # the annotation restarts the operator when its values (config) change
   echo "installed CP Flink Kubernetes Operator (chart $FLINK_OPERATOR_CHART)"
+  # Artifact storage on Azure (optional): the key as a Secret for CMF (AZURE_STORAGE_KEY), base path and account for
+  # CMF, the key for the pool (sql-shared value azureStorage); passed as generated values files, never as arguments
+  local cmf_values=(-f "$ROOT/control-plane/cmf.yaml") pool_values=() account="" key=""
+  if [[ -f $AZURE_STORAGE_FILE ]]; then
+    account=$(azure_value AccountName) key=$(azure_value AccountKey)
+    [[ -n $account && -n $key ]] || die "$AZURE_STORAGE_FILE: expected an Azure connection string with AccountName and AccountKey"
+    kubectl -n "$CONTROL_PLANE_NS" create secret generic cmf-azure-storage --from-file=account-key=<(printf %s "$key") \
+      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    jq -n --arg a "$account" --arg c "$AZURE_CONTAINER" '{cmf: {artifacts: {enabled: true,
+      basePath: "abfs://\($c)@\($a).dfs.core.windows.net/artifacts",
+      configuration: {"fs.azure.account.key.\($a).dfs.core.windows.net": "${AZURE_STORAGE_KEY}"}}}}' >"$TMP_DIR/cmf-artifacts.json"
+    jq -n --arg a "$account" --arg k "$key" '{azureStorage: {accountName: $a, accountKey: $k}}' >"$TMP_DIR/pool-storage.json"
+    cmf_values+=(-f "$TMP_DIR/cmf-artifacts.json") pool_values=(-f "$TMP_DIR/pool-storage.json")
+    echo "CMF artifacts: abfs://$AZURE_CONTAINER@$account.dfs.core.windows.net/artifacts (azure-storage.txt)"
+  else
+    echo "no azure-storage.txt (Azure connection string): CMF artifacts off"
+  fi
   helm upgrade --install cmf confluentinc/confluent-manager-for-apache-flink --version "$CMF_CHART" \
-    -n "$CONTROL_PLANE_NS" -f "$ROOT/control-plane/cmf.yaml" --wait --timeout 10m >/dev/null
+    -n "$CONTROL_PLANE_NS" "${cmf_values[@]}" --wait --timeout 10m >/dev/null
   kubectl apply -f "$ROOT/control-plane/cmf-nodeport.yaml" >/dev/null
   echo "installed CMF (chart $CMF_CHART), REST API $(cmf_api)"
   for _ in $(seq 60); do curl -sf -o /dev/null "$(cmf_api)/environments" && break; sleep 2; done
-  cmf POST /environments "$ROOT/sql-shared/environment.yaml" >/dev/null && echo "applied environment $SQL_NS"
-  apply_confluent_cloud
-  pool=$(sed -n 's/^  name: *//p' "$ROOT/sql-shared/compute-pool.yaml" | head -1)
-  if [[ $(apply_pool "$ROOT/sql-shared/compute-pool.yaml" | tee /dev/stderr) == updated* ]]; then
-    # an update restarts the session cluster, but the pool reports its old phase RUNNING for a moment
-    for _ in $(seq 15); do
-      [[ $(cmf GET "/environments/$SQL_NS/compute-pools/$pool" | jq -r .status.phase) != RUNNING ]] && break
-      sleep 2
-    done
+  helm upgrade --install confluent-operator confluentinc/confluent-for-kubernetes --version "$CFK_CHART" \
+    -n "$CONTROL_PLANE_NS" -f "$ROOT/control-plane/confluent-for-kubernetes.yaml" --wait --timeout 10m >/dev/null
+  echo "installed CFK (chart $CFK_CHART, Flink/CMF Day-2 controllers)"
+  local secrets=(--set confluentCloud.enabled=false)
+  if [[ -f $ROOT/helm/secrets.yaml ]]; then
+    secrets=(-f "$ROOT/helm/secrets.yaml")
+  else
+    echo "no helm/secrets.yaml (format: helm/secrets.example.yaml): no Confluent Cloud catalog"
   fi
+  helm upgrade --install "$SQL_RELEASE" "$ROOT/helm" -n "$SQL_NS" "${secrets[@]}" "${pool_values[@]}" >/dev/null
+  echo "installed chart helm/ ($SQL_RELEASE): CFK syncs the CMF resources"
+  pool=$(helm get values "$SQL_RELEASE" -n "$SQL_NS" -a -o json | jq -r .computePool.name)
   echo "waiting for compute pool $pool (session cluster; first run pulls the ~1 GB cp-flink-sql image)"
   for _ in $(seq 300); do # CMF deploys statements on a SHARED pool only in phase RUNNING
-    phase=$(cmf GET "/environments/$SQL_NS/compute-pools/$pool" | jq -r .status.phase)
-    [[ $phase == RUNNING ]] && break
+    # synced by CFK for the current spec (generation), then the phase from CMF itself: right after a spec change
+    # the CR still shows the old phase
+    phase=$(kubectl -n "$SQL_NS" get flinkcomputepool "$pool" -o jsonpath='{.status.cmfSync.status}/{.metadata.generation}/{.status.observedGeneration}' 2>/dev/null || true)
+    if [[ $phase =~ ^Created/([0-9]+)/([0-9]+)$ && ${BASH_REMATCH[1]} == "${BASH_REMATCH[2]}" ]]; then
+      phase=$(curl -sf "$(cmf_api)/environments/$(sql_env)/compute-pools/$pool" | jq -r .status.phase || true)
+      [[ $phase == RUNNING ]] && break
+    fi
     sleep 2
   done
-  [[ $phase == RUNNING ]] || die "compute pool $pool not RUNNING after 10 min (phase $phase)"
+  [[ $phase == RUNNING ]] || die "compute pool $pool not RUNNING after 10 min (CFK sync / CMF phase: $phase)"
+  kubectl -n "$SQL_NS" get "${SQL_CRS#cmfrestclass,}" -o jsonpath='{range .items[*]}{.kind}/{.metadata.name}: {.status.cmfSync.status} {.status.cmfSync.errorMessage}{"\n"}{end}' |
+    awk '$2 != "Created" {bad = 1} {print} END {exit bad}' >/dev/null || {
+      kubectl -n "$SQL_NS" get "$SQL_CRS"; die "not all CFK resources synced to CMF"; }
+  [[ -z $account ]] || upload_artifacts
   status
 }
 
+# chart_value <jq path>: value of the installed helm/ chart (defaults included)
+chart_value() { helm get values "$SQL_RELEASE" -n "$SQL_NS" -a -o json 2>/dev/null | jq -r "$1 // empty"; }
+# CMF environment of the installed chart (environment catalog _env_<name>); empty if not installed
+sql_env() { chart_value .environment.name; }
+
 run_tests() {
-  CONTEXT=$PROFILE CMF_URL=${CMF_URL:-$(cmf_api | sed 's|/cmf/api/v1$||')} FLINK_ENV=$SQL_NS "$ROOT/tests/cmf-rest-e2e/run.sh"
+  local fs_path=""
+  [[ ! -f $AZURE_STORAGE_FILE ]] || fs_path=abfs://$AZURE_CONTAINER@$(azure_value AccountName).dfs.core.windows.net/data/cmf_e2e_fs
+  CONTEXT=$PROFILE CMF_URL=${CMF_URL:-$(cmf_api | sed 's|/cmf/api/v1$||')} FLINK_ENV=$(sql_env) FS_PATH=${FS_PATH:-$fs_path} \
+    "$ROOT/tests/cmf-rest-e2e/run.sh"
 }
 
 status() {
   local env
   kubectl get pods -n "$CONTROL_PLANE_NS"
   kubectl get flinkdeployment,pods -n "$SQL_NS"
+  kubectl get "$SQL_CRS" -n "$SQL_NS"
   echo "CMF REST API: $(cmf_api) (web UI: $(cmf_api | sed 's|/cmf/api/v1$||')/)"
   for env in $(cmf GET /environments | jq -r '.items[].name'); do
     echo "--- environment $env (catalog _env_$env, database default)"
@@ -255,20 +312,57 @@ status() {
   done
 }
 
-# Statements and pools first (CMF removes their Flink deployments), then CMF and the operator; deleting the
-# namespaces also deletes the CMF database PVC, so the environment and its catalog go with it. minikube stays.
+# Statements first (not managed by the chart), then the environment catalog's tables, views and artifacts (while the
+# pool still runs statements), then the chart's CFK resources one kind at a time, children first:
+# CFK deletes each from CMF (the pool's Flink deployment with it), which refuses a catalog with databases, a mapping
+# in use and an environment with children, and it needs the CMFRestClass and the Kubernetes Secrets until the end.
+# Then CFK, CMF and the operator. Deleting the namespaces also deletes the CMF database PVC. minikube stays.
+# ddl <env> <pool> <name> <sql>: run a DDL/SHOW statement in _env_<env>.default, print its result rows' first column
+ddl() {
+  local st="/environments/$1/statements" p=""
+  jq -n --arg n "$3" --arg p "$2" --arg c "_env_$1" --arg s "$4" '{apiVersion: "cmf.confluent.io/v1", kind: "Statement",
+    metadata: {name: $n}, spec: {computePoolName: $p, statement: $s,
+    properties: {"sql.current-catalog": $c, "sql.current-database": "default"}}}' | cmf POST "$st" - application/json >/dev/null
+  for _ in $(seq 60); do
+    p=$(cmf GET "$st/$3" | jq -r .status.phase)
+    [[ $p == COMPLETED || $p == FAILED ]] && break
+    sleep 2
+  done
+  [[ $p == COMPLETED ]] || die "statement $3 ($4): ${p:-no phase} $(cmf GET "$st/$3" | jq -r .status.detail)"
+  cmf GET "$st/$3" | jq -r '.result.results.data[]?.row[0]'
+  cmf DELETE "$st/$3" >/dev/null
+}
+
+# Empty the environment catalog: CMF refuses to delete an environment with tables, views or artifacts. Needs the pool.
+clear_env_catalog() {
+  local env=$1 pool=$2 v t a views
+  views=$(ddl "$env" "$pool" teardown-show-views "SHOW VIEWS")
+  for v in $views; do ddl "$env" "$pool" teardown-drop "DROP VIEW \`$v\`" >/dev/null; done
+  for t in $(ddl "$env" "$pool" teardown-show-tables "SHOW TABLES"); do
+    grep -qxF "$t" <<<"$views" || ddl "$env" "$pool" teardown-drop "DROP TABLE \`$t\`" >/dev/null
+  done
+  for a in $(cmf GET "/environments/$env/artifacts?size=100" | jq -r '.items[].metadata.name'); do
+    cmf DELETE "/environments/$env/artifacts/$a" >/dev/null
+  done
+  echo "emptied environment catalog _env_$env (tables, views, artifacts)"
+}
+
 delete() {
   running || die "minikube is not running"
-  local s p r
-  if curl -sf -o /dev/null "$(cmf_api)/environments/$SQL_NS"; then
-    for s in $(cmf GET "/environments/$SQL_NS/statements" | jq -r '.items[].metadata.name'); do cmf DELETE "/environments/$SQL_NS/statements/$s" >/dev/null; done
-    for p in $(cmf GET "/environments/$SQL_NS/compute-pools" | jq -r '.items[].metadata.name'); do
-      cmf DELETE "/environments/$SQL_NS/compute-pools/$p" >/dev/null
-      for _ in $(seq 60); do curl -sf -o /dev/null "$(cmf_api)/environments/$SQL_NS/compute-pools/$p" || break; sleep 2; done
-      echo "deleted compute pool $p"
-    done
+  local s r env pool
+  env=$(sql_env) pool=$(chart_value .computePool.name)
+  if [[ -n $env ]] && curl -sf -o /dev/null "$(cmf_api)/environments/$env"; then
+    for s in $(cmf GET "/environments/$env/statements?size=100" | jq -r '.items[].metadata.name'); do cmf DELETE "/environments/$env/statements/$s" >/dev/null; done
+    if curl -sf -o /dev/null "$(cmf_api)/environments/$env/compute-pools/$pool"; then clear_env_catalog "$env" "$pool"; fi
   fi
-  for r in cmf cp-flink-kubernetes-operator; do
+  if helm status "$SQL_RELEASE" -n "$SQL_NS" >/dev/null 2>&1; then
+    for r in flinkkafkadatabase flinkkafkacatalog flinkenvironmentsecretmapping flinksecret flinkcomputepool flinkenvironment; do
+      kubectl -n "$SQL_NS" delete "$r" --all --wait --timeout=5m
+    done
+    helm uninstall "$SQL_RELEASE" -n "$SQL_NS" --wait --timeout 5m
+  fi
+  kubectl -n "$SQL_NS" delete cmfrestclass --all --ignore-not-found # kept by helm uninstall (resource-policy keep)
+  for r in confluent-operator cmf cp-flink-kubernetes-operator; do
     if helm status "$r" -n "$CONTROL_PLANE_NS" >/dev/null 2>&1; then helm uninstall "$r" -n "$CONTROL_PLANE_NS" --wait --timeout 5m; fi
   done
   kubectl delete ns "$SQL_NS" "$CONTROL_PLANE_NS" --ignore-not-found --wait --timeout=5m

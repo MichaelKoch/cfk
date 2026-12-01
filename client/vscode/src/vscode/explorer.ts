@@ -80,7 +80,7 @@ export class ConnectionsTreeProvider implements vscode.TreeDataProvider<vscode.T
 
 // ---- Catalog --------------------------------------------------------------------------------
 
-type CatalogNode =
+export type CatalogNode =
   | { kind: 'catalog'; catalog: string }
   | { kind: 'database'; catalog: string; database: string }
   | { kind: 'table'; catalog: string; database: string; table: string }
@@ -125,6 +125,8 @@ export class CatalogTreeProvider implements vscode.TreeDataProvider<CatalogNode>
         it.iconPath = new vscode.ThemeIcon('table', new vscode.ThemeColor('charts.green'));
         it.tooltip = `${n.catalog}.${n.database}.${n.table}`;
         it.contextValue = 'flinkSqlTable';
+        // Tree views have no double-click event: the click command detects a second click on the same table.
+        it.command = { command: 'flinkSql.tableClicked', title: 'Tabelle abfragen', arguments: [n] };
         return it;
       }
       case 'column': {

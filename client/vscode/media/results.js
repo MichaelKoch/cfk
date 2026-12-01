@@ -7,7 +7,13 @@
   const app = /** @type {HTMLElement} */ (document.getElementById('app'));
   /** @type {any} */
   let state = undefined;
-  let tab = (vscode.getState() || {}).tab || 'results';
+  const saved = vscode.getState() || {};
+  let tab = saved.tab || 'results';
+  const queryMode = document.body.dataset.mode === 'query';
+  /** @type {HTMLTextAreaElement|undefined} */
+  let editor = undefined;
+  let connLabel = undefined;
+  const saveState = () => vscode.setState({ tab, sql: editor ? editor.value : undefined });
   let tickTimer = undefined;
   let deferred = false;
   document.addEventListener('focusout', () => {
@@ -88,7 +94,7 @@
     const mk = (id, label, extra) =>
       h('button', {
         class: 'tab', role: 'tab', 'aria-selected': String(tab === id),
-        onclick: () => { tab = id; vscode.setState({ tab }); render(); },
+        onclick: () => { tab = id; saveState(); render(); },
       }, [label, extra]);
     return h('div', { class: 'tabs', role: 'tablist' }, [
       mk('results', 'Ergebnisse', s ? h('span', { class: 'pill', text: n(s.rowCount) }) : undefined),
@@ -118,7 +124,7 @@
       h('span', { class: 'src', text: `${s.backend} · ${s.connection}` }),
       h('span', { class: 'spacer' }),
       h('div', { class: 'controls' }, [
-        history,
+        queryMode ? undefined : history,
         h('label', { class: 'inline' }, ['Limit', limit]),
         s.limitReached ? h('button', { class: 'btn primary', onclick: () => send({ type: 'loadMore' }), title: 'Weitere Zeilen laden', text: 'Mehr laden' }) : undefined,
         canPause ? h('button', { class: 'btn', onclick: () => send({ type: 'pause' }), title: 'Abruf pausieren (das Statement läuft weiter)', text: '❚❚ Pause' }) : undefined,
@@ -223,8 +229,47 @@
     }
   }
 
+  /** Query mode: SQL editor above the results (kept outside #app so re-renders never touch it). */
+  function setupEditor() {
+    editor = /** @type {HTMLTextAreaElement} */ (h('textarea', {
+      class: 'sql', spellcheck: 'false', 'aria-label': 'SQL-Abfrage',
+      oninput: () => saveState(),
+    }));
+    if (saved.sql) editor.value = saved.sql;
+    const run = () => {
+      const sel = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+      const sql = sel.trim() ? sel : editor.value;
+      if (sql.trim()) send({ type: 'run', sql });
+    };
+    editor.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        run();
+      } else if (e.key === 'Tab' && !e.shiftKey) {
+        e.preventDefault();
+        editor.setRangeText('  ', editor.selectionStart, editor.selectionEnd, 'end');
+        saveState();
+      }
+    });
+    connLabel = h('span', { class: 'src' });
+    const bar = h('div', { class: 'editor-bar' }, [
+      h('button', { class: 'btn primary', title: 'Markierung bzw. ganze Abfrage ausführen (Strg+Enter)', onclick: run, text: '▶ Ausführen' }),
+      h('span', { class: 'hint', text: 'Strg+Enter' }),
+      h('span', { class: 'spacer' }),
+      connLabel,
+    ]);
+    document.body.insertBefore(h('div', { class: 'editor' }, [bar, editor]), app);
+  }
+  if (queryMode) setupEditor();
+
   window.addEventListener('message', (ev) => {
     const msg = ev.data;
+    if (msg && msg.type === 'query' && editor) {
+      if (!saved.sql) { editor.value = msg.sql; saveState(); }
+      connLabel.textContent = `Verbindung: ${msg.connection}`;
+      editor.focus();
+      return;
+    }
     if (!msg || (msg.type !== 'state' && msg.type !== 'empty')) return;
     const prevId = state && state.id;
     state = msg;

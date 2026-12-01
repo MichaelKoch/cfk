@@ -94,3 +94,8 @@ export function leadingKeyword(sql: string): string {
 export function quoteIdent(name: string): string {
   return '`' + name.replace(/`/g, '``') + '`';
 }
+
+/** Preview query for a catalog table: `SELECT * FROM `c`.`d`.`t` LIMIT n;`. */
+export function selectTableSql(t: { catalog: string; database: string; table: string }, limit = 100): string {
+  return `SELECT *\nFROM ${quoteIdent(t.catalog)}.${quoteIdent(t.database)}.${quoteIdent(t.table)}\nLIMIT ${limit};\n`;
+}

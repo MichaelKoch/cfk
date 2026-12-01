@@ -1,5 +1,0 @@
-# CMF Environment of the shared SQL gateway (CMF REST resource, applied by local/minikube.sh to
-# /cmf/api/v1/environments). Flink pods run in namespace confluent-sql-shared; statements use the
-# environment catalog _env_confluent-sql-shared (database "default").
-name: confluent-sql-shared
-kubernetesNamespace: confluent-sql-shared

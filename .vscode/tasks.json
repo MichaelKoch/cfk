@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "vscode-client: watch",
+      "detail": "tsc -watch in client/vscode (recompiles on save)",
+      "type": "npm",
+      "script": "watch",
+      "path": "client/vscode",
+      "isBackground": true,
+      "problemMatcher": "$tsc-watch",
+      "presentation": { "reveal": "never", "panel": "dedicated" },
+      "group": { "kind": "build", "isDefault": true }
+    }
+  ]
+}

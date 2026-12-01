@@ -9,6 +9,14 @@ import type { OperationStatus } from '../core/types';
 import type { ErrorReporter } from './errorReporter';
 import type { ResultRecord, ResultsService } from './results';
 
+export interface RunOptions {
+  explain?: boolean;
+  /** Reveal the results panel (default true; the query panel shows its own results). */
+  reveal?: boolean;
+  /** Called with the result record as soon as it exists. */
+  onRecord?: (record: ResultRecord) => void;
+}
+
 export interface ExecutionSettings {
   statusTimeoutMs: number;
   maxRows: number;
@@ -35,7 +43,7 @@ export class ExecutionService implements vscode.Disposable {
   }
 
   /** Executes statements sequentially; stops at the first failure. */
-  async runAll(config: ConnectionConfig, statements: string[], opts: { explain?: boolean } = {}): Promise<void> {
+  async runAll(config: ConnectionConfig, statements: string[], opts: RunOptions = {}): Promise<void> {
     for (const s of statements) {
       const ok = await this.run(config, s, opts);
       if (!ok) {
@@ -44,7 +52,7 @@ export class ExecutionService implements vscode.Disposable {
     }
   }
 
-  async run(config: ConnectionConfig, statement: string, opts: { explain?: boolean } = {}): Promise<boolean> {
+  async run(config: ConnectionConfig, statement: string, opts: RunOptions = {}): Promise<boolean> {
     const backend = this.sessions.backend(config);
     if (opts.explain && !backend.capabilities().explain) {
       this.errors.report(new UnsupportedCapabilityError('explain'));
@@ -52,9 +60,12 @@ export class ExecutionService implements vscode.Disposable {
     }
     const sql = opts.explain && !/^\s*EXPLAIN\b/i.test(statement) ? `EXPLAIN ${statement}` : statement;
     const record = this.results.create(sql, config.name, backend, !!opts.explain);
+    opts.onRecord?.(record);
     record.addLog(`Sende Statement an ${record.backendLabel} · ${config.name}`);
     this.emitter.fire();
-    void this.revealResults();
+    if (opts.reveal !== false) {
+      void this.revealResults();
+    }
     const { statusTimeoutMs, maxRows } = this.settings();
     const short = sql.replace(/\s+/g, ' ').slice(0, 50);
 

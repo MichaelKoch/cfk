@@ -1,0 +1,20 @@
+# Values for confluentinc/confluent-for-kubernetes (CFK 3.4.1, chart version pinned in local/minikube.sh).
+# CFK only runs the Flink/CMF Day-2 controllers here: it reconciles the CMF resources of the shared SQL gateway
+# (CMFRestClass, FlinkEnvironment, FlinkComputePool, FlinkSecret, FlinkEnvironmentSecretMapping, FlinkKafkaCatalog,
+# FlinkKafkaDatabase; created by the helm/ chart) against the CMF REST API. No Kafka or other CP components.
+namespaced: true
+namespaceList:
+  - confluent-sql-shared # CRs of the helm/ chart; one Role per namespace (plus a ClusterRole for the CRDs)
+manageCRDs: true # the operator installs and upgrades its CRDs (helm does not upgrade crds/)
+enableCMFDay2Ops: true # CMFRestClass, FlinkEnvironment, FlinkApplication
+enableFlinkSQL: true # FlinkComputePool, FlinkSecret, FlinkEnvironmentSecretMapping, FlinkKafkaCatalog/Database, FlinkStatement
+imagePullSecretRef: "" # confluentinc/confluent-operator is public on Docker Hub
+telemetry:
+  enabled: false
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: 500m, memory: 512Mi }
+tolerations:
+  - key: hugoboss.com/confluent-enabled # taint of the nodes for Confluent (set by the Kubernetes admins)
+    operator: Equal
+    value: "true" # no effect: tolerates every effect of this taint

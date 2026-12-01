@@ -1,0 +1,9 @@
+apiVersion: v2
+name: sql-shared
+description: >-
+  Shared Flink SQL gateway on CMF as CFK custom resources (Environment, SHARED ComputePool, Confluent Cloud Kafka
+  catalog/database, CMF Secrets and secret mappings); filesystem (Azure) and JDBC tables via CMF artifacts.
+type: application
+version: 0.2.0
+appVersion: "2.5.1" # CMF version the resources are written for
+keywords: [confluent, cmf, flink, flink-sql]

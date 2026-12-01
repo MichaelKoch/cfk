@@ -4,15 +4,16 @@ import type { ConnectionConfig } from '../core/config';
 import type { Logger } from '../core/logger';
 import { UnsupportedCapabilityError, toFlinkSqlError } from '../core/errors';
 import type { SessionManager } from '../core/sessionManager';
-import { splitStatements, statementAt } from '../core/sqlText';
+import { selectTableSql, splitStatements, statementAt } from '../core/sqlText';
 import { BACKEND_LABELS } from '../core/types';
 import type { SqlBackendFactory } from '../backends/factory';
 import { ConnectionEditor } from './connectionEditor';
 import type { ConnectionStore } from './connectionStore';
 import type { ErrorReporter } from './errorReporter';
 import type { ExecutionService } from './execution';
-import type { CatalogTreeProvider, ConnectionItem, ConnectionStatusCache, JobsTreeProvider } from './explorer';
+import type { CatalogNode, CatalogTreeProvider, ConnectionItem, ConnectionStatusCache, JobsTreeProvider } from './explorer';
 import type { ResultsService } from './results';
+import { QueryPanel } from './queryPanel';
 import type { ResultsViewProvider } from './resultsView';
 
 export interface CommandDeps {
@@ -230,6 +231,56 @@ export function registerCommands(context: vscode.ExtensionContext, d: CommandDep
       target = choice.r;
     }
     await d.execution.cancel(target);
+  });
+
+  /** Opens a query panel (SQL editor + results) with a SELECT for a catalog table; the user runs it. */
+  const queryTable = async (arg: unknown): Promise<void> => {
+    const n = arg as CatalogNode | undefined;
+    if (n?.kind !== 'table') {
+      return;
+    }
+    const config = await requireActive();
+    if (!config) {
+      return;
+    }
+    QueryPanel.show(
+      {
+        extensionUri: d.extensionUri,
+        store: d.store,
+        results: d.results,
+        execution: d.execution,
+        logger: d.logger,
+        onCancel: (id) => {
+          const r = d.results.get(id);
+          if (r) {
+            void d.execution.cancel(r);
+          }
+        },
+      },
+      `${config.name}\u0000${n.catalog}\u0000${n.database}\u0000${n.table}`,
+      n.table,
+      selectTableSql(n),
+      config.name,
+    );
+  };
+  reg('flinkSql.queryTable', queryTable);
+
+  // Double-click: second click on the same table within DOUBLE_CLICK_MS.
+  const DOUBLE_CLICK_MS = 500;
+  let lastClick: { key: string; at: number } | undefined;
+  reg('flinkSql.tableClicked', async (arg) => {
+    const n = arg as CatalogNode | undefined;
+    if (n?.kind !== 'table') {
+      return;
+    }
+    const key = `${n.catalog}\u0000${n.database}\u0000${n.table}`;
+    const now = Date.now();
+    if (lastClick?.key === key && now - lastClick.at < DOUBLE_CLICK_MS) {
+      lastClick = undefined;
+      await queryTable(n);
+      return;
+    }
+    lastClick = { key, at: now };
   });
 
   reg('flinkSql.refreshCatalog', () => {

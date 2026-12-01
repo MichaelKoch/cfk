@@ -13,10 +13,13 @@ export type WebviewToExtension =
   | { type: 'resume' }
   | { type: 'cancel' }
   | { type: 'export'; format: 'csv' | 'json' }
-  | { type: 'setLimit'; limit: number };
+  | { type: 'setLimit'; limit: number }
+  /** Query panel only: run the SQL typed in the panel's editor. */
+  | { type: 'run'; sql: string };
 
 export const PAGE_SIZES = [50, 100, 250, 500] as const;
 export const LIMITS = [100, 500, 1000, 5000, 10000] as const;
+export const MAX_QUERY_LENGTH = 200_000;
 
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
@@ -41,6 +44,8 @@ export function parseWebviewMessage(raw: unknown): WebviewToExtension | undefine
       return (LIMITS as readonly number[]).includes(m.limit as number) ? { type: 'setLimit', limit: m.limit as number } : undefined;
     case 'selectResult':
       return typeof m.id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(m.id) ? { type: 'selectResult', id: m.id } : undefined;
+    case 'run':
+      return typeof m.sql === 'string' && m.sql.trim().length > 0 && m.sql.length <= MAX_QUERY_LENGTH ? { type: 'run', sql: m.sql } : undefined;
     case 'export':
       return m.format === 'csv' || m.format === 'json' ? { type: 'export', format: m.format } : undefined;
     default:

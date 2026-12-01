@@ -8,10 +8,10 @@ See [README.md](README.md) for what this project is, how to install it, and how 
 
 ## Repository layout
 
-- `control-plane/` – values for Confluent's upstream Helm charts (CP Flink Kubernetes Operator, CMF) and the CMF NodePort manifest; namespace `confluent-control-plane`
-- `sql-shared/` – CMF resources of the shared SQL gateway (Environment, SHARED ComputePool, Confluent Cloud Kafka catalog/database and secret mappings), applied via the CMF REST API; namespace `confluent-sql-shared`
-- `sql-shared/secrets.yaml` (git-ignored; format `secrets.example.yaml`) and `api-key-*.txt` (repo root, git-ignored) – Confluent Cloud API keys. Never commit them or copy their values into tracked files
-- `local/` – setup script for the default minikube cluster (`minikube.sh`): check, up, deploy, test, status, delete; pins the chart versions
+- `control-plane/` – values for Confluent's upstream Helm charts (CP Flink Kubernetes Operator, CMF, Confluent for Kubernetes with only the Flink/CMF controllers) and the CMF NodePort manifest; namespace `confluent-control-plane`
+- `helm/` – Helm chart `sql-shared`: the shared SQL gateway (Environment, SHARED ComputePool, Confluent Cloud Kafka catalog/database, CMF Secrets and secret mappings) as CFK custom resources, synced to CMF by CFK, plus the pool's extra `lib` JARs and Azure key for filesystem/JDBC tables ([doc/artifacts.md](doc/artifacts.md)); namespace `confluent-sql-shared`; see [doc/helm-chart.md](doc/helm-chart.md)
+- `helm/secrets.yaml` (git-ignored; format `helm/secrets.example.yaml`) and `api-key-*.txt` (repo root, git-ignored) – Confluent Cloud API keys; `azure-storage.txt` (repo root, git-ignored) – Azure connection string of CMF's artifact storage ([doc/artifacts.md](doc/artifacts.md)); `postgres.env` (repo root, git-ignored) – PostgreSQL connection for the JDBC tables. Never commit them or copy their values into tracked files
+- `local/` – setup script for the default minikube cluster (`minikube.sh`): check, up, deploy, test, status, delete; pins the chart versions; `merge-jars.py` builds the merged JDBC and Parquet artifacts for CMF
 - `doc/` – compact feature documentation, including the architecture diagram (`doc/architecture.svg`)
 - `tests/` – end-to-end tests against the deployed cluster (`tests/cmf-rest-e2e/`)
 - `client/vscode/` – VS Code extension for Flink SQL (TypeScript) with two backends behind one `SqlBackend` interface: CMF REST SQL and the Apache Flink SQL Gateway; see [doc/vscode-extension.md](doc/vscode-extension.md) and [doc/cmf-rest-sql-api.md](doc/cmf-rest-sql-api.md)
@@ -29,7 +29,8 @@ local/minikube.sh check                  # prerequisites, node size
 local/minikube.sh all                    # up + deploy + test on the default minikube
 local/minikube.sh up | deploy | test | status | use | stop | delete   # single steps (delete keeps minikube)
 CMF_URL=http://$(minikube ip):30080 tests/cmf-rest-e2e/run.sh        # shared SQL gateway e2e (CMF REST, SHARED pool)
-(cd client/vscode && npm install && npm run compile)                  # VS Code extension build; F5 in client/vscode runs it
+helm lint helm -f helm/secrets.example.yaml                           # Helm chart for the shared SQL gateway
+(cd client/vscode && npm install && npm run compile)                  # VS Code extension build; F5 (repo root or client/vscode) runs it
 (cd client/vscode && npm run typecheck && npm run lint && npm test)  # extension checks (unit tests with mock servers, no cluster)
 ```
 
@@ -43,7 +44,7 @@ CMF_URL=http://$(minikube ip):30080 tests/cmf-rest-e2e/run.sh        # shared SQ
 
 - Always document features as compact Markdown files in the `doc/` folder (one file per feature or topic, short and to the point).
 - No drift between features and docs: every change that adds, changes, or removes a feature updates the matching file in `doc/` in the same change. A feature change without a matching doc update is incomplete.
-- The architecture diagram [doc/architecture.svg](doc/architecture.svg) (described in [doc/architecture.md](doc/architecture.md)) must always match `control-plane/`, `sql-shared/` and `local/`. No drift allowed: any change to components, namespaces/instances, per-environment toggles, versions, ports, or connections between components updates the SVG (and `architecture.md` if its table is affected) in the same change. Keep it a hand-written landscape SVG, check it renders without overlapping text, and treat a change that leaves the diagram stale as incomplete.
+- The architecture diagram [doc/architecture.svg](doc/architecture.svg) (described in [doc/architecture.md](doc/architecture.md)) must always match `control-plane/`, `helm/` and `local/`. No drift allowed: any change to components, namespaces/instances, per-environment toggles, versions, ports, or connections between components updates the SVG (and `architecture.md` if its table is affected) in the same change. Keep it a hand-written landscape SVG, check it renders without overlapping text, and treat a change that leaves the diagram stale as incomplete.
 
 ## Git and pull requests
 

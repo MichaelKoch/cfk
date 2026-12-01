@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { toCsv, toJson } from '../src/core/export';
 import { makeDataType } from '../src/core/flinkTypes';
-import { leadingKeyword, splitStatements, statementAt } from '../src/core/sqlText';
+import { leadingKeyword, selectTableSql, splitStatements, statementAt } from '../src/core/sqlText';
 import type { ResultColumn } from '../src/core/types';
 import { parseWebviewMessage } from '../src/core/webviewProtocol';
 
@@ -28,6 +28,12 @@ SELECT "q;" FROM \`t;1\`; /* block; */ SELECT 3`;
   it('reads the leading keyword behind comments', () => {
     assert.equal(leadingKeyword('/* x */ -- y\n explain select 1'), 'EXPLAIN');
   });
+  it('builds a quoted preview query for a table', () => {
+    assert.equal(
+      selectTableSql({ catalog: 'cloud', database: 'kaf`ka', table: 'orders' }, 7),
+      'SELECT *\nFROM `cloud`.`kaf``ka`.`orders`\nLIMIT 7;\n',
+    );
+  });
 });
 
 const cols: ResultColumn[] = [
@@ -51,6 +57,7 @@ describe('webview message validation', () => {
     assert.deepEqual(parseWebviewMessage({ type: 'page', page: 3 }), { type: 'page', page: 3 });
     assert.deepEqual(parseWebviewMessage({ type: 'export', format: 'csv', extra: 'ignored' }), { type: 'export', format: 'csv' });
     assert.deepEqual(parseWebviewMessage({ type: 'setLimit', limit: 1000 }), { type: 'setLimit', limit: 1000 });
+    assert.deepEqual(parseWebviewMessage({ type: 'run', sql: 'SELECT 1' }), { type: 'run', sql: 'SELECT 1' });
   });
   it('rejects unknown types and invalid values', () => {
     for (const m of [
@@ -64,6 +71,9 @@ describe('webview message validation', () => {
       { type: 'setLimit', limit: 1e9 },
       { type: 'export', format: 'xlsx' },
       { type: 'selectResult', id: '../../etc' },
+      { type: 'run', sql: '   ' },
+      { type: 'run', sql: 42 },
+      { type: 'run', sql: 'x'.repeat(200_001) },
     ]) {
       assert.equal(parseWebviewMessage(m), undefined, JSON.stringify(m));
     }

@@ -1,4 +1,6 @@
-charts/*/charts/
 api-key-*.txt
-sql-shared/secrets.yaml
 api-key*
+helm/secrets.yaml
+azure-storage*.txt
+__pycache__/
+postgres*.env

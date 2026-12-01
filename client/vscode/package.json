@@ -95,6 +95,17 @@
         "enablement": "flinkSql.cap.explain"
       },
       {
+        "command": "flinkSql.queryTable",
+        "title": "Query Table (SELECT *)",
+        "category": "Flink SQL",
+        "icon": "$(play)"
+      },
+      {
+        "command": "flinkSql.tableClicked",
+        "title": "Table Clicked",
+        "category": "Flink SQL"
+      },
+      {
         "command": "flinkSql.refreshCatalog",
         "title": "Refresh Catalog",
         "category": "Flink SQL",
@@ -217,6 +228,16 @@
       ],
       "view/item/context": [
         {
+          "command": "flinkSql.queryTable",
+          "when": "view == flinkSql.catalog && viewItem == flinkSqlTable",
+          "group": "inline"
+        },
+        {
+          "command": "flinkSql.queryTable",
+          "when": "view == flinkSql.catalog && viewItem == flinkSqlTable",
+          "group": "1_query@0"
+        },
+        {
           "command": "flinkSql.editConnection",
           "when": "view == flinkSql.connections && viewItem =~ /^flinkSqlConnection/",
           "group": "inline@0"
@@ -277,6 +298,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "flinkSql.queryTable",
+          "when": "false"
+        },
+        {
+          "command": "flinkSql.tableClicked",
+          "when": "false"
+        },
         {
           "command": "flinkSql.removeConnection",
           "when": "true"
